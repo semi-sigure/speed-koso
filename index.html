@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スピードこそが重要だ（1人用試作）</title>
+<meta name="claude:search" content="3Dの物理パズルゲームの1人用試作。マウスで狙って数字のサイコロを撃ち出し、同じ数字をぶつけて合体させて2048を目指す。カーブやロブなどの打ち方、爆弾やワイルドの特殊サイコロ、おじゃまサイコロがある。SHOT2048や2048に似た落ち物ではないシューティングパズル。">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14161c; color: #eee;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; user-select: none; }
+  #c { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  .hud { position: fixed; pointer-events: none; }
+  #top { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #title { font-weight: 900; font-size: 15px; letter-spacing: .1em; color: #ffcf4a; }
+  #score { font-size: 28px; font-weight: 800; }
+  #maxv { font-size: 13px; color: #aab; }
+  #left { top: 14px; left: 16px; font-size: 13px; line-height: 1.7; color: #ccd; }
+  #left b { color: #fff; }
+  #right { top: 14px; right: 16px; width: 170px; text-align: center; }
+  .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+  .lbl { font-size: 11px; color: #99a; margin-bottom: 4px; }
+  .die { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 9px;
+    font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .die.small { width: 36px; height: 36px; font-size: 14px; opacity: .8; }
+  #shot { font-size: 18px; font-weight: 800; color: #7fd8ff; }
+  #powerWrap { width: 100%; height: 10px; background: rgba(255,255,255,.1); border-radius: 5px; overflow: hidden; }
+  #power { height: 100%; width: 0; background: linear-gradient(90deg,#4ad,#fd4,#f54); }
+  #incoming { top: 100px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
+    text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; }
+  #danger { top: 140px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #ff4a4a; opacity: 0; }
+  #debug { position: fixed; bottom: 14px; right: 16px; display: flex; gap: 6px; }
+  #debug button { pointer-events: auto; background: #2a2f3a; color: #dde; border: 1px solid #445; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+  .pop { position: fixed; pointer-events: none; font-weight: 900; transform: translate(-50%,-50%); white-space: nowrap;
+    text-shadow: 0 2px 4px rgba(0,0,0,.7); animation: pop 0.9s ease-out forwards; }
+  @keyframes pop { 0% { opacity: 0; margin-top: 0; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -50px; } }
+  #over { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10,10,14,.75); }
+  #over .box { text-align: center; background: #1e222b; border: 1px solid #445; border-radius: 14px; padding: 28px 40px; }
+  #over h2 { margin: 0 0 8px; color: #ff5a4a; font-size: 30px; }
+  #over button { margin-top: 14px; font-size: 16px; padding: 8px 22px; border-radius: 8px; border: none; background: #ffcf4a; color: #222; font-weight: 800; cursor: pointer; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #14161c; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "rapier": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top" class="hud"><div id="title">スピードこそが重要だ</div><div id="score">0</div><div id="maxv">最大 -</div></div>
+<div id="left" class="hud">
+  <b>マウス</b>：左右に狙う<br>
+  <b>左クリック</b>：長押しで力をためて発射<br>
+  <b>右クリック</b>：打ち方を切り替え<br>
+  <b>R</b>：リスタート<br><br>
+  同じ数字をぶつけて合体！<br>
+  手前の赤いエリアで止まると3秒で負け<br>
+  128以上を作るとおじゃま送信<br>
+  2048で大爆発
+</div>
+<div id="right" class="hud">
+  <div class="card"><div class="lbl">いま</div><div id="cur" class="die"></div>
+    <div class="lbl" style="margin-top:6px">つぎ</div><div id="next" class="die small"></div></div>
+  <div class="card"><div class="lbl">打ち方（右クリック）</div><div id="shot">ストレート</div></div>
+  <div class="card"><div class="lbl">パワー</div><div id="powerWrap"><div id="power"></div></div></div>
+  <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
+</div>
+<div id="incoming" class="hud"></div>
+<div id="danger" class="hud"></div>
+<div id="debug"><button id="btnG">おじゃまを受ける（テスト）</button></div>
+<div id="over"><div class="box"><h2>ゲームオーバー</h2><div id="overTxt"></div><button id="btnR">もう1回（R）</button></div></div>
+<div id="loading">読み込み中…</div>
+
+<script type="module">
+import * as THREE from 'three';
+import RAPIER from 'rapier';
+
+await RAPIER.init();
+document.getElementById('loading').remove();
+
+// ====== 定数 ======
+const W = 7, L = 18;               // レーン幅・長さ
+const HALF_W = W / 2, HALF_L = L / 2;
+const LAUNCH_Z = HALF_L - 1.0;     // 発射位置
+const RED_Z = HALF_L - 3.2;        // これより手前が赤エリア
+const DANGER_TIME = 3.0;
+const FIRE_COOLDOWN = 0.22;
+const SHOTS = [
+  { id: 'straight', name: 'ストレート' },
+  { id: 'curveR', name: 'カーブ →' },
+  { id: 'curveL', name: '← カーブ' },
+  { id: 'lob', name: 'ロブ（山なり）' },
+];
+const SPECIAL_RATE = { bomb: 0.04, wild: 0.04 };
+const GARBAGE_TABLE = v => v >= 1024 ? 4 : v >= 512 ? 3 : v >= 256 ? 2 : v >= 128 ? 1 : 0;
+
+// ====== 描画 ======
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161c);
+scene.fog = new THREE.Fog(0x14161c, 26, 46);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+camera.position.set(0, 12.5, HALF_L + 5.5);
+camera.lookAt(0, 0, -0.8);
+
+scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30303a, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-5, 14, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
+scene.add(sun);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ====== 物理 ======
+let world, eventQueue;
+const handleToDie = new Map();
+
+// 床・壁（見た目）
+const floorMat = new THREE.MeshStandardMaterial({ color: 0x2b3140, roughness: 0.9 });
+const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, L), floorMat);
+floor.position.y = -0.1; floor.receiveShadow = true; scene.add(floor);
+const redMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.22 });
+const redZone = new THREE.Mesh(new THREE.PlaneGeometry(W, HALF_L - RED_Z), redMat);
+redZone.rotation.x = -Math.PI / 2; redZone.position.set(0, 0.01, (RED_Z + HALF_L) / 2); scene.add(redZone);
+const redLine = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.08), new THREE.MeshBasicMaterial({ color: 0xff4040 }));
+redLine.rotation.x = -Math.PI / 2; redLine.position.set(0, 0.015, RED_Z); scene.add(redLine);
+// 床のライン
+for (let i = 1; i < 7; i++) {
+  const ln = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.03), new THREE.MeshBasicMaterial({ color: 0x3a4255 }));
+  ln.rotation.x = -Math.PI / 2; ln.position.set(0, 0.012, RED_Z - i * 2.2); scene.add(ln);
+}
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x4a5570, roughness: 0.6, transparent: true, opacity: 0.55 });
+function addWallMesh(w, h, d, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  m.position.set(x, y, z); scene.add(m);
+}
+addWallMesh(0.3, 1.6, L, -HALF_W - 0.15, 0.8, 0);
+addWallMesh(0.3, 1.6, L, HALF_W + 0.15, 0.8, 0);
+addWallMesh(W + 0.6, 1.6, 0.3, 0, 0.8, -HALF_L - 0.15);
+addWallMesh(W + 0.6, 0.5, 0.3, 0, 0.25, HALF_L + 0.15);
+
+function buildWorld() {
+  world = new RAPIER.World({ x: 0, y: -22, z: 0 });
+  eventQueue = new RAPIER.EventQueue(true);
+  handleToDie.clear();
+  const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  const wall = (hx, hy, hz, x, y, z) =>
+    world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(0.1).setRestitution(0.35), fixed);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(HALF_W + 1, 0.5, HALF_L + 1).setTranslation(0, -0.5, 0).setFriction(0.55).setRestitution(0.15), fixed);
+  wall(0.15, 4, HALF_L + 1, -HALF_W - 0.15, 4, 0);
+  wall(0.15, 4, HALF_L + 1, HALF_W + 0.15, 4, 0);
+  wall(HALF_W + 1, 4, 0.15, 0, 4, -HALF_L - 0.15);
+  wall(HALF_W + 1, 4, 0.15, 0, 4, HALF_L + 0.15); // 手前は見えない高い壁（外に出ない）
+}
+
+// ====== サイコロの見た目 ======
+const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
+  '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
+const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
+const sizeFor = v => 0.62 * Math.min(2.5, 1 + (Math.log2(v) - 1) * 0.15);
+const texCache = new Map(), matCache = new Map(), geoCache = new Map();
+
+function faceTexture(key, draw) {
+  if (texCache.has(key)) return texCache.get(key);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d');
+  draw(g);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  texCache.set(key, t); return t;
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function numberMaterial(v, garbage) {
+  const key = v + (garbage ? 'g' : '');
+  if (matCache.has(key)) return matCache.get(key);
+  const tex = faceTexture(key, g => {
+    g.fillStyle = garbage ? '#3a3a42' : colorFor(v); g.fillRect(0, 0, 256, 256);
+    g.fillStyle = 'rgba(255,255,255,0.14)'; roundRect(g, 14, 14, 228, 228, 30); g.fill();
+    if (garbage) { g.strokeStyle = '#ff5a4a'; g.lineWidth = 14; roundRect(g, 10, 10, 236, 236, 30); g.stroke(); }
+    const s = String(v); const fs = s.length <= 2 ? 130 : s.length === 3 ? 100 : 76;
+    g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 131, 137);
+    g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 132);
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
+  matCache.set(key, m); return m;
+}
+function wildMaterial() {
+  if (matCache.has('wild')) return matCache.get('wild');
+  const tex = faceTexture('wild', g => {
+    const gr = g.createLinearGradient(0, 0, 256, 256);
+    ['#ff4d4d', '#ffb84d', '#fff04d', '#5dff6a', '#4dd2ff', '#7a5dff', '#ff5dd8'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    g.font = '900 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillText('★', 132, 138); g.fillStyle = '#fff'; g.fillText('★', 128, 132);
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.2, emissive: 0x222222 });
+  matCache.set('wild', m); return m;
+}
+const bombMat = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.35, metalness: 0.4 });
+const fuseMat = new THREE.MeshBasicMaterial({ color: 0xffaa33 });
+function cubeGeo(s) {
+  const k = s.toFixed(3);
+  if (!geoCache.has(k)) geoCache.set(k, new THREE.BoxGeometry(s, s, s));
+  return geoCache.get(k);
+}
+function makeMesh(d) {
+  let mesh;
+  if (d.kind === 'bomb') {
+    mesh = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(d.size / 2, 24, 16), bombMat);
+    ball.castShadow = true; mesh.add(ball);
+    const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), fuseMat);
+    fuse.position.y = d.size / 2 + 0.05; mesh.add(fuse); d.fuseMesh = fuse;
+  } else {
+    mesh = new THREE.Mesh(cubeGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+  }
+  return mesh;
+}
+function cssDie(el, spec) {
+  if (spec.kind === 'bomb') { el.style.background = '#15151a'; el.style.borderRadius = '50%'; el.textContent = '💣'; return; }
+  el.style.borderRadius = '';
+  if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
+  el.style.background = colorFor(spec.value); el.textContent = spec.value;
+}
+
+// ====== ゲーム状態 ======
+let dice = [];
+let score, maxValue, sentTotal, queue, shotIdx, charging, chargeStart, lastFire, over, time;
+let aimX = 0, incoming = [], particles = [];
+
+function randomSpec() {
+  const r = Math.random();
+  if (r < SPECIAL_RATE.bomb) return { kind: 'bomb' };
+  if (r < SPECIAL_RATE.bomb + SPECIAL_RATE.wild) return { kind: 'wild' };
+  const vals = [2, 2, 2, 4, 4, 4, 8, 8, 16];
+  return { kind: 'num', value: vals[Math.floor(Math.random() * vals.length)] };
+}
+
+function createDie(spec, pos, vel, opts = {}) {
+  const d = {
+    kind: spec.kind, value: spec.value || 0, garbage: !!opts.garbage,
+    age: 0, dangerT: 0, alive: true, fuse: -1, shot: opts.shot || null, shotT: 0,
+  };
+  d.size = d.kind === 'bomb' ? 0.8 : d.kind === 'wild' ? 0.62 : sizeFor(d.value);
+  const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
+    .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.25).setAngularDamping(0.6);
+  if (opts.angvel) bd.setAngvel(opts.angvel);
+  d.body = world.createRigidBody(bd);
+  const cd = (d.kind === 'bomb' ? RAPIER.ColliderDesc.ball(d.size / 2) : RAPIER.ColliderDesc.cuboid(d.size / 2, d.size / 2, d.size / 2))
+    .setDensity(d.garbage ? 3.5 : 1).setFriction(0.5).setRestitution(0.2)
+    .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+  d.collider = world.createCollider(cd, d.body);
+  handleToDie.set(d.collider.handle, d);
+  d.mesh = makeMesh(d); scene.add(d.mesh);
+  dice.push(d);
+  return d;
+}
+function removeDie(d) {
+  if (!d.alive) return;
+  d.alive = false;
+  handleToDie.delete(d.collider.handle);
+  world.removeRigidBody(d.body);
+  scene.remove(d.mesh);
+}
+
+// ====== 演出 ======
+const popLayer = document.body;
+function worldToScreen(p) {
+  const v = new THREE.Vector3(p.x, p.y, p.z).project(camera);
+  return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
+}
+function popText(p, text, color = '#fff', size = 22) {
+  const s = worldToScreen(p);
+  const el = document.createElement('div'); el.className = 'pop';
+  el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; el.style.color = color; el.style.fontSize = size + 'px';
+  el.textContent = text; popLayer.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+const partGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+function burst(p, color, n = 14, speed = 5) {
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(partGeo, mat);
+    m.position.set(p.x, p.y, p.z); scene.add(m);
+    const a = Math.random() * Math.PI * 2, u = Math.random();
+    particles.push({ m, v: new THREE.Vector3(Math.cos(a) * speed * (0.4 + u), 3 + Math.random() * speed, Math.sin(a) * speed * (0.4 + u)), life: 0.7 });
+  }
+}
+let shake = 0;
+
+// ====== 合体・爆発 ======
+function onMerged(newVal, p) {
+  score += newVal;
+  if (newVal > maxValue) maxValue = newVal;
+  popText(p, newVal, '#fff', newVal >= 128 ? 30 : 22);
+  const g = GARBAGE_TABLE(newVal);
+  if (newVal >= 2048) {
+    bigExplosion(p, newVal);
+  } else if (g > 0) {
+    sentTotal += g;
+    setTimeout(() => popText({ x: p.x, y: p.y + 1, z: p.z }, `おじゃま ×${g} 送信！`, '#ffcf4a', 24), 150);
+  }
+}
+function mergePair(a, b) {
+  const pa = a.body.translation(), pb = b.body.translation();
+  const va = a.body.linvel(), vb = b.body.linvel();
+  let val;
+  if (a.kind === 'wild' && b.kind === 'wild') val = 4;
+  else if (a.kind === 'wild') val = b.value * 2;
+  else if (b.kind === 'wild') val = a.value * 2;
+  else val = a.value * 2;
+  const garbage = false; // 合体したら普通のサイコロに戻る
+  removeDie(a); removeDie(b);
+  const s = sizeFor(val);
+  const p = { x: (pa.x + pb.x) / 2, y: Math.max((pa.y + pb.y) / 2, s / 2 + 0.05), z: (pa.z + pb.z) / 2 };
+  p.x = Math.max(-HALF_W + s / 2, Math.min(HALF_W - s / 2, p.x));
+  p.z = Math.max(-HALF_L + s / 2, Math.min(HALF_L - s / 2, p.z));
+  // 近くに同じ数字があれば、そっちへ飛ぶ（連鎖しやすくする）
+  let vx = (va.x + vb.x) / 2, vz = (va.z + vb.z) / 2, best = 3.2;
+  for (const d of dice) {
+    if (!d.alive || d.kind !== 'num' || d.value !== val) continue;
+    const q = d.body.translation(), dist = Math.hypot(q.x - p.x, q.z - p.z);
+    if (dist < best) { best = dist; vx = (q.x - p.x) / dist * (3 + dist * 1.8); vz = (q.z - p.z) / dist * (3 + dist * 1.8); }
+  }
+  const nd = createDie({ kind: 'num', value: val }, p,
+    { x: vx, y: 3.5, z: vz },{ garbage, angvel: { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: Math.random() * 4 - 2 } });
+  nd.age = 1.5; // 合体後のサイコロはすぐ判定対象
+  burst(p, colorFor(val), 10 + Math.min(20, Math.log2(val) * 2), 4);
+  onMerged(val, p);
+}
+function explodeAt(p, killR, pushR, power) {
+  for (const d of dice) {
+    if (!d.alive) continue;
+    const q = d.body.translation();
+    const dx = q.x - p.x, dz = q.z - p.z, dist = Math.hypot(dx, dz);
+    if (dist < killR) { burst(q, d.kind === 'num' ? colorFor(d.value) : 0xffffff, 6, 4); removeDie(d); }
+    else if (dist < pushR) {
+      const f = power * (1 - dist / pushR) * d.body.mass();
+      d.body.applyImpulse({ x: dx / dist * f, y: f * 0.6, z: dz / dist * f }, true);
+    }
+  }
+  shake = Math.max(shake, 0.35);
+}
+function explodeBomb(b) {
+  const p = b.body.translation();
+  const pp = { x: p.x, y: p.y, z: p.z };
+  removeDie(b);
+  burst(pp, 0xffaa33, 30, 7); burst(pp, 0x333333, 15, 5);
+  explodeAt(pp, 1.7, 4.0, 9);
+  popText(pp, 'ドカン！', '#ffaa33', 28);
+}
+function bigExplosion(p, v) {
+  const g = 6;
+  sentTotal += g;
+  for (const d of dice) if (d.alive && d.kind === 'num' && d.value === v) { removeDie(d); }
+  burst(p, 0xffe14a, 60, 10); burst(p, 0xff4a4a, 30, 8);
+  explodeAt(p, 3.4, 6.5, 12);
+  shake = 0.8;
+  popText({ x: p.x, y: p.y + 1.5, z: p.z }, `${v} 大爆発！ おじゃま ×${g}`, '#ffe14a', 34);
+}
+
+function handleCollisions() {
+  const pairs = [];
+  eventQueue.drainCollisionEvents((h1, h2, started) => { if (started) pairs.push([h1, h2]); });
+  const used = new Set();
+  for (const [h1, h2] of pairs) {
+    const a = handleToDie.get(h1), b = handleToDie.get(h2);
+    // 爆弾：サイコロに当たったら導火線スタート
+    for (const [x, y] of [[a, b], [b, a]]) {
+      if (x && x.kind === 'bomb' && x.alive && x.fuse < 0 && y && y.alive) x.fuse = 0.25;
+    }
+    if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
+    if (a.kind === 'bomb' || b.kind === 'bomb') continue;
+    const match = a.kind === 'wild' || b.kind === 'wild' || a.value === b.value;
+    if (!match) continue;
+    used.add(a); used.add(b);
+    mergePair(a, b);
+  }
+}
+
+// ====== 入力 ======
+const raycaster = new THREE.Raycaster();
+const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+canvas.addEventListener('mousemove', e => {
+  const m = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(m, camera);
+  const hit = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(aimPlane, hit)) aimX = hit.x;
+  const lim = HALF_W - 0.5; aimX = Math.max(-lim, Math.min(lim, aimX));
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  if (over) return;
+  if (e.button === 0) { charging = true; chargeStart = performance.now(); }
+  if (e.button === 2) { shotIdx = (shotIdx + 1) % SHOTS.length; updateHud(); }
+});
+addEventListener('mouseup', e => {
+  if (e.button !== 0 || !charging) return;
+  charging = false;
+  if (over) return;
+  fire(aimX, currentPower(), SHOTS[shotIdx].id);
+});
+addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') reset();
+  if (e.key === 'g' || e.key === 'G') receiveGarbage(1);
+});
+function currentPower() {
+  if (!charging) return 0;
+  const t = (performance.now() - chargeStart) / 900;
+  return Math.min(1, 0.3 + t * 0.7);
+}
+
+function fire(x, power, shotId) {
+  if (time - lastFire < FIRE_COOLDOWN) return false;
+  const spec = queue[0];
+  const s = spec.kind === 'bomb' ? 0.8 : spec.kind === 'num' ? sizeFor(spec.value) : 0.62;
+  // 発射口がふさがっていたら撃てない
+  for (const d of dice) {
+    if (!d.alive) continue;
+    const q = d.body.translation();
+    if (Math.abs(q.x - x) < (s + d.size) / 2 && Math.abs(q.z - LAUNCH_Z) < (s + d.size) / 2 && q.y < 1.5) {
+      popText({ x, y: 0.5, z: LAUNCH_Z }, 'ふさがってる！', '#ff6a5a', 18); return false;
+    }
+  }
+  lastFire = time;
+  queue.shift(); queue.push(randomSpec());
+  let vel, angvel = { x: -8, y: 0, z: 0 };
+  const sp = 9 + 15 * power;
+  if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(5 + 8 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
+  else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
+  else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
+  else vel = { x: 0, y: 0, z: -sp };
+  createDie(spec, { x, y: s / 2 + 0.02, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+  updateHud();
+  return true;
+}
+
+// ====== おじゃま受信（対戦版では相手から届く） ======
+function receiveGarbage(n) {
+  for (let i = 0; i < n; i++) incoming.push({ t: 2.5 + i * 0.35 });
+  showIncoming();
+}
+function showIncoming() {
+  const el = document.getElementById('incoming');
+  if (incoming.length) { el.textContent = `⚠ おじゃま ×${incoming.length} 接近中！`; el.style.opacity = 1; }
+  else el.style.opacity = 0;
+}
+function pickGarbageValue() {
+  const onField = new Set(dice.filter(d => d.alive && d.kind === 'num').map(d => d.value));
+  const cands = [32, 64, 128, 256].filter(v => !onField.has(v));
+  const list = cands.length ? cands : [32, 64, 128, 256];
+  return list[Math.floor(Math.random() * list.length)];
+}
+function dropGarbage() {
+  const v = pickGarbageValue(), s = sizeFor(v);
+  const x = (Math.random() * 2 - 1) * (HALF_W - s / 2 - 0.1);
+  createDie({ kind: 'num', value: v }, { x, y: 3.5, z: -HALF_L + s / 2 + 0.3 }, { x: 0, y: 0, z: 4 + Math.random() * 3 },
+    { garbage: true, angvel: { x: 3, y: Math.random() * 2 - 1, z: 0 } });
+  shake = Math.max(shake, 0.2);
+}
+
+// ====== HUD ======
+const $ = id => document.getElementById(id);
+function updateHud() {
+  $('score').textContent = score.toLocaleString();
+  $('maxv').textContent = '最大 ' + (maxValue || '-');
+  $('sent').textContent = sentTotal;
+  $('shot').textContent = SHOTS[shotIdx].name;
+  cssDie($('cur'), queue[0]); cssDie($('next'), queue[1]);
+}
+
+// 照準
+const aimGroup = new THREE.Group(); scene.add(aimGroup);
+const aimLineMat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.3, gapSize: 0.25, transparent: true, opacity: 0.5 });
+let aimLine = null;
+let ghost = null, ghostKey = '';
+function updateAim(power) {
+  const id = SHOTS[shotIdx].id;
+  const pts = [];
+  const p = Math.max(power, 0.3);
+  // 予測線（だいたいの形）
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    let x = aimX, z = LAUNCH_Z - t * (6 + 9 * p), y = 0.05;
+    if (id === 'curveR') x = aimX - Math.sin(t * Math.PI * 0.9) * 1.2 + t * t * 2.4;
+    if (id === 'curveL') x = aimX + Math.sin(t * Math.PI * 0.9) * 1.2 - t * t * 2.4;
+    if (id === 'lob') { z = LAUNCH_Z - t * (4 + 6 * p); y = 0.05 + Math.sin(t * Math.PI) * (1.2 + 1.5 * p); }
+    pts.push(new THREE.Vector3(Math.max(-HALF_W, Math.min(HALF_W, x)), y, z));
+  }
+  if (aimLine) { aimGroup.remove(aimLine); aimLine.geometry.dispose(); }
+  aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), aimLineMat);
+  aimLine.computeLineDistances(); aimGroup.add(aimLine);
+  // 発射前のサイコロ
+  const spec = queue[0];
+  const key = spec.kind + (spec.value || '');
+  if (key !== ghostKey) {
+    if (ghost) scene.remove(ghost);
+    ghost = makeMesh({ kind: spec.kind, value: spec.value, size: spec.kind === 'bomb' ? 0.8 : spec.kind === 'num' ? sizeFor(spec.value) : 0.62 });
+    ghostKey = key; scene.add(ghost);
+  }
+  const s = spec.kind === 'bomb' ? 0.8 : spec.kind === 'num' ? sizeFor(spec.value) : 0.62;
+  const ready = time - lastFire >= FIRE_COOLDOWN;
+  ghost.visible = ready && !over;
+  ghost.position.set(aimX, s / 2 + 0.02 + (charging ? Math.sin(time * 40) * 0.02 * power : 0), LAUNCH_Z);
+  ghost.rotation.set(0, 0, 0);
+}
+
+// ====== リセット ======
+function reset() {
+  if (world) { for (const d of dice) if (d.alive) scene.remove(d.mesh); world.free(); }
+  for (const pt of particles) scene.remove(pt.m);
+  particles = []; dice = []; incoming = [];
+  buildWorld();
+  score = 0; maxValue = 0; sentTotal = 0; shotIdx = 0; charging = false; lastFire = -9; over = false; time = 0;
+  queue = [randomSpec(), randomSpec()];
+  queue[0] = { kind: 'num', value: 2 };
+  $('over').style.display = 'none';
+  showIncoming(); updateHud();
+}
+function gameOver() {
+  over = true;
+  $('overTxt').innerHTML = `スコア <b>${score.toLocaleString()}</b><br>最大の数字 <b>${maxValue || '-'}</b><br>送ったおじゃま <b>${sentTotal}</b>`;
+  $('over').style.display = 'flex';
+}
+$('btnR').onclick = reset;
+$('btnG').onclick = () => receiveGarbage(1);
+
+// ====== メインループ ======
+const STEP = 1 / 60;
+let acc = 0, last = performance.now();
+function physicsStep() {
+  time += STEP;
+  // カーブの横向きの力
+  for (const d of dice) {
+    if (!d.alive || !d.shot) continue;
+    d.shotT += STEP;
+    if ((d.shot === 'curveR' || d.shot === 'curveL') && d.shotT < 1.1) {
+      const dir = d.shot === 'curveR' ? 1 : -1;
+      const m = d.body.mass();
+      d.body.applyImpulse({ x: dir * 7.5 * m * STEP, y: 0, z: 0 }, true);
+    }
+  }
+  world.step(eventQueue);
+  handleCollisions();
+  // 爆弾
+  for (const d of dice) {
+    if (!d.alive || d.kind !== 'bomb') continue;
+    const v = d.body.linvel();
+    if (d.fuse < 0 && d.age > 0.6 && Math.hypot(v.x, v.z) < 0.4) d.fuse = 0.25;
+    if (d.fuse >= 0) { d.fuse -= STEP; if (d.fuse <= 0) explodeBomb(d); }
+  }
+  // おじゃま落下
+  for (const g of incoming) g.t -= STEP;
+  while (incoming.length && incoming[0].t <= 0) { incoming.shift(); dropGarbage(); showIncoming(); }
+  // 危険判定
+  let worst = 0;
+  for (const d of dice) {
+    if (!d.alive) continue;
+    d.age += STEP;
+    const q = d.body.translation(), v = d.body.linvel();
+    if (q.y < -5) { removeDie(d); continue; }
+    const inRed = q.z > RED_Z;
+    const still = Math.hypot(v.x, v.y, v.z) < 0.6;
+    if (d.age > 1.2 && inRed && still) d.dangerT += STEP; else d.dangerT = Math.max(0, d.dangerT - STEP * 2);
+    worst = Math.max(worst, d.dangerT);
+  }
+  dice = dice.filter(d => d.alive);
+  if (worst >= DANGER_TIME && !over) gameOver();
+  return worst;
+}
+
+let worstDanger = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!over && !window.__paused) {
+    acc += dt;
+    while (acc >= STEP) { worstDanger = physicsStep(); acc -= STEP; }
+  }
+  render(dt);
+  requestAnimationFrame(frame);
+}
+function render(dt) {
+  for (const d of dice) {
+    const q = d.body.translation(), r = d.body.rotation();
+    d.mesh.position.set(q.x, q.y, q.z); d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+    if (d.kind !== 'bomb') {
+      const k = d.dangerT > 0 ? 1 + Math.sin(time * 18) * 0.04 * Math.min(1, d.dangerT) : 1;
+      d.mesh.scale.setScalar(k);
+    } else if (d.fuseMesh) d.fuseMesh.material.color.setHex(Math.sin(time * 30) > 0 ? 0xffee55 : 0xff5522);
+  }
+  for (const pt of particles) {
+    pt.life -= dt; pt.v.y -= 18 * dt; pt.m.position.addScaledVector(pt.v, dt);
+    pt.m.scale.setScalar(Math.max(0.01, pt.life / 0.7));
+    if (pt.life <= 0) scene.remove(pt.m);
+  }
+  particles = particles.filter(p => p.life > 0);
+  const power = currentPower();
+  $('power').style.width = (power * 100) + '%';
+  updateAim(power);
+  const dz = $('danger');
+  if (worstDanger > 0.05 && !over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - worstDanger).toFixed(1)} 秒`; }
+  else dz.style.opacity = 0;
+  redMat.opacity = 0.22 + (worstDanger > 0 ? Math.abs(Math.sin(time * 10)) * 0.25 : 0);
+  shake = Math.max(0, shake - dt * 1.6);
+  camera.position.set((Math.random() - 0.5) * shake, 12.5 + (Math.random() - 0.5) * shake, HALF_L + 5.5);
+  camera.lookAt(0, 0, -0.8);
+  renderer.render(scene, camera);
+}
+
+reset();
+requestAnimationFrame(frame);
+
+// テスト用
+window.game = {
+  fire: (x, p, s) => fire(x, p, s), get dice() { return dice.map(d => ({ kind: d.kind, v: d.value, g: d.garbage, p: d.body.translation() })); },
+  get state() { return { score, maxValue, sentTotal, over, time }; }, receiveGarbage, reset,
+  spawn: (v, x, z) => createDie({ kind: v === 'bomb' ? 'bomb' : v === 'wild' ? 'wild' : 'num', value: v }, { x, y: 0.5, z }, { x: 0, y: 0, z: 0 }),
+  step: n => { for (let i = 0; i < n; i++) worstDanger = physicsStep(); },
+};
+</script>
+</body>
+</html>
