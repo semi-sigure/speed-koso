@@ -163,7 +163,8 @@ const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
 const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12面体の直径（8192以上が多くても場が埋まりすぎないよう、ゆるやかに大きく）
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
-const DUEL_BIG_EVERY = 15;           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
+const DUEL_BIG_EVERY = 15;
+const DUEL_SHOT_BLOCK_RATE = 0.15;  // 1人同士のとき、撃つサイコロが消えないサイコロになる確率           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
 const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : BLOCK_SIZE) : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
@@ -262,6 +263,8 @@ function dodecaGeo(s) {
   geoCache.set(k, base); return base;
 }
 function cssDie(el, spec) {
+  if (spec.kind === 'block') { el.style.background = '#1b1b20'; el.style.color = '#ff5a4a'; el.textContent = '✕'; return; }
+  el.style.color = '';
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   el.style.background = colorFor(spec.value); el.textContent = spec.value;
 }
@@ -419,7 +422,7 @@ class Field {
 
   // ---- サイコロ ----
   createDie(spec, pos, vel, opts = {}) {
-    const d = { kind: spec.kind, value: spec.value || 0, big: !!spec.big, garbage: !!opts.garbage, age: 0, dangerT: 0, alive: true, shot: opts.shot || null, shotT: 0 };
+    const d = { kind: spec.kind, value: spec.value || 0, big: !!spec.big, garbage: !!opts.garbage || spec.kind === 'block', age: 0, dangerT: 0, alive: true, shot: opts.shot || null, shotT: 0 };
     d.size = specSize(d);
     const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
       .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.15).setAngularDamping(0.3);
@@ -561,7 +564,9 @@ class Field {
     this.turn = { active: true, n: 0, quiet: 0 };
     const mult = this.mult();
     for (const k in this.buffs) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
-    this.queue.shift(); this.queue.push(randomSpec());
+    this.queue.shift();
+    // 1人同士のときは、ときどき撃つサイコロが消えないサイコロになる
+    this.queue.push(isDuel() && Math.random() < DUEL_SHOT_BLOCK_RATE ? { kind: 'block' } : randomSpec());
     const shotSpec = spec.kind === 'num' ? { kind: 'num', value: spec.value * mult } : spec;
     const k = Math.sqrt(this.L / TUNED_L); // ステージが伸びても奥まで届くように
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
@@ -589,9 +594,9 @@ class Field {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(this.aimX, y, LAUNCH_Z));
       const P = dodecaGeo(s).getAttribute('position');
       this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array)).setFriction(0.45).setRestitution(0.2), body);
-      const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
+      const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value));
       mesh.castShadow = true;
-      const label = new THREE.Sprite(labelMaterial(spec.kind === 'wild' ? '★' : String(spec.value)));
+      const label = new THREE.Sprite(labelMaterial(spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(spec.value), spec.kind === 'block'));
       const lw = 0.55 + s * 0.55; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
       this.group.add(mesh); this.group.add(label);
       this.ghost = { body, mesh, label, key, s, y };
@@ -637,7 +642,7 @@ class Field {
       this.createDie({ kind: 'block' }, { x, y: 4, z: rand(this.farZ + s, this.slopeLine) }, { x: 0, y: 0, z: 0 }, { garbage: true, angvel: { x: 2, y: 0, z: 0 } });
       popText(this, { x, y: 2, z: this.slopeLine }, '消えないサイコロ！', '#ff8a7a', 24);
     }
-    const duel = enemiesOf(this).length === 1 && fields.filter(x => !x.over).length === 2;
+    const duel = isDuel();
     if (!duel) return;
     if (this.duelT < 0) this.duelT = DUEL_BIG_EVERY;
     this.duelT -= STEP;
@@ -801,6 +806,7 @@ fields = [
 const player = fields[0];
 let ended = false;
 
+function isDuel() { const a = fields.filter(x => !x.over); return a.length === 2 && a[0].team !== a[1].team; }
 function enemiesOf(f) { return fields.filter(x => x.team !== f.team && !x.over); }
 function tiltTarget(from) {
   let t = fields[from.target];
