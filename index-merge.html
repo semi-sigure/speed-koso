@@ -147,10 +147,11 @@ document.getElementById('loading').remove();
 const W = 7, HALF_W = W / 2;
 const NEAR_Z = 6, BASE_L = 14.5, EXTEND = 3.5, TUNED_L = 12; // TUNED_L: 速さを合わせた長さ  // 手前の壁の位置、最初のステージの長さ、脱落で伸びる長さ
 const LAUNCH_Z = NEAR_Z - 1.0;
-// 赤いライン：発射するサイコロ（2の大きさ）の前の端から、サイコロ1.5個分あける
-const RED_Z = LAUNCH_Z - 1.05 / 2 - 1.05 * 1.5;
+// 赤いライン：発射するサイコロ（2の大きさ）の前の端から、サイコロ2個分あける
+const RED_Z = LAUNCH_Z - 1.05 / 2 - 1.05 * 2;
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
+const GHOST_SPEED = 5; // 発射前のサイコロが左右に動く最高速度
 const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速さ／マックス
 const CHARGE_TIME = 0.25;                       // マックスまでためる秒数
 const WILD_RATE = 0;      // レインボー（ワイルド）サイコロは出さない
@@ -774,16 +775,23 @@ class Field {
     if (this.ghost && this.ghost.key !== key) this.removeGhost();
     const s = specSize(spec), y = this.ghostY(s);
     if (!this.ghost) {
-      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(this.aimX, y, LAUNCH_Z));
+      // 左右だけ動ける重さのある玉。前後と上下は固定なので、転がってきたサイコロはしっかり止める
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(this.aimX, y, LAUNCH_Z)
+        .setGravityScale(0).lockRotations().enabledTranslations(true, false, false).setLinearDamping(4));
       const P = dodecaGeo(s).getAttribute('position');
-      this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array)).setFriction(0.45).setRestitution(0.2), body);
+      this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array)).setDensity(0.15).setFriction(0.2).setRestitution(0), body);
       const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value));
       mesh.castShadow = true;
       const label = new THREE.Sprite(labelMaterial(spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(spec.value), spec.kind === 'block'));
       const lw = 0.55 + s * 0.55; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
       this.group.add(mesh); this.group.add(label);
       this.ghost = { body, mesh, label, key, s, y };
-    } else this.ghost.body.setNextKinematicTranslation({ x: this.aimX, y, z: LAUNCH_Z });
+    } else {
+      // マウスの位置へ、上限つきの速さで追いかける（急に動かしても周りを吹き飛ばさない）
+      const x = this.ghost.body.translation().x;
+      const vx = Math.max(-GHOST_SPEED, Math.min(GHOST_SPEED, (this.aimX - x) * 14));
+      this.ghost.body.setLinvel({ x: vx, y: 0, z: 0 }, true);
+    }
   }
 
   removeGhost() {
@@ -911,7 +919,8 @@ class Field {
       const q = d.body.translation(), v = d.body.linvel();
       if (q.y < -5) { this.removeDie(d); continue; }
       const still = Math.hypot(v.x, v.y, v.z) < 0.6;
-      if (d.age > 1.2 && q.z > RED_Z && still) d.dangerT += STEP; else d.dangerT = Math.max(0, d.dangerT - STEP * 2);
+      // 赤いラインを越えていたら、止まっていても動いていてもカウントが進む（戻ればすぐ減る）
+      if (d.age > 1.0 && q.z > RED_Z) d.dangerT += STEP; else d.dangerT = Math.max(0, d.dangerT - STEP * 3);
       worst = Math.max(worst, d.dangerT);
     }
     this.dice = this.dice.filter(d => d.alive);
