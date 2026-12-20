@@ -1,16 +1,15 @@
 {
   "name": "speed-koso",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "スピードこそが重要だ — ブラウザで遊ぶ2対2の3D物理パズル対戦",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.14.0",
-    "three": "^0.170.0"
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
