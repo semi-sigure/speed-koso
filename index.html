@@ -20,8 +20,8 @@
   #right { top: 14px; right: 16px; width: 170px; text-align: center; }
   .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
   .lbl { font-size: 11px; color: #99a; margin-bottom: 4px; }
-  .die { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 9px;
-    font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .die { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 9px;
+    font-weight: 900; font-size: 17px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
   .die.small { width: 36px; height: 36px; font-size: 14px; opacity: .8; }
   #shot { font-size: 18px; font-weight: 800; color: #7fd8ff; }
   #powerWrap { width: 100%; height: 10px; background: rgba(255,255,255,.1); border-radius: 5px; overflow: hidden; }
@@ -171,7 +171,8 @@ function buildWorld() {
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
 const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
-const sizeFor = v => 0.62 * Math.min(2.5, 1 + (Math.log2(v) - 1) * 0.15);
+const sizeFor = v => 1.0 * Math.min(2.5, 1 + (Math.log2(v) - 1) * 0.15); // 8面体の直径
+const specSize = sp => sp.kind === 'bomb' ? 0.8 : sp.kind === 'wild' ? 1.0 : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map();
 
 function faceTexture(key, draw) {
@@ -182,18 +183,24 @@ function faceTexture(key, draw) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   texCache.set(key, t); return t;
 }
-function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+// 面の三角形（UVと同じ形）を中心から k 倍で描く
+function tri(g, k) {
+  const P = [[128, 13], [8, 225], [248, 225]], cx = 128, cy = 154;
+  g.beginPath();
+  P.forEach(([x, y], i) => { const X = cx + (x - cx) * k, Y = cy + (y - cy) * k; i ? g.lineTo(X, Y) : g.moveTo(X, Y); });
+  g.closePath();
+}
 function numberMaterial(v, garbage) {
   const key = v + (garbage ? 'g' : '');
   if (matCache.has(key)) return matCache.get(key);
   const tex = faceTexture(key, g => {
     g.fillStyle = garbage ? '#3a3a42' : colorFor(v); g.fillRect(0, 0, 256, 256);
-    g.fillStyle = 'rgba(255,255,255,0.14)'; roundRect(g, 14, 14, 228, 228, 30); g.fill();
-    if (garbage) { g.strokeStyle = '#ff5a4a'; g.lineWidth = 14; roundRect(g, 10, 10, 236, 236, 30); g.stroke(); }
-    const s = String(v); const fs = s.length <= 2 ? 130 : s.length === 3 ? 100 : 76;
+    tri(g, 0.8); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
+    if (garbage) { tri(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
+    const s = String(v); const fs = s.length <= 2 ? 84 : s.length === 3 ? 62 : 48;
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 131, 137);
-    g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 132);
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 130, 168);
+    g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 165);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
   matCache.set(key, m); return m;
@@ -204,18 +211,55 @@ function wildMaterial() {
     const gr = g.createLinearGradient(0, 0, 256, 256);
     ['#ff4d4d', '#ffb84d', '#fff04d', '#5dff6a', '#4dd2ff', '#7a5dff', '#ff5dd8'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    g.font = '900 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillText('★', 132, 138); g.fillStyle = '#fff'; g.fillText('★', 128, 132);
+    g.font = '900 96px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillText('★', 131, 168); g.fillStyle = '#fff'; g.fillText('★', 128, 165);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.2, emissive: 0x222222 });
   matCache.set('wild', m); return m;
 }
+// 常にカメラを向く数字ラベル
+const labelCache = new Map();
+function labelMaterial(text, garbage) {
+  const key = text + (garbage ? 'g' : '');
+  if (labelCache.has(key)) return labelCache.get(key);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d');
+  const fs = text.length <= 2 ? 92 : text.length === 3 ? 80 : 64;
+  g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 14; g.strokeStyle = garbage ? '#5a0a05' : 'rgba(0,0,0,0.75)'; g.lineJoin = 'round';
+  g.strokeText(text, 128, 68); g.fillStyle = garbage ? '#ff8a7a' : '#fff'; g.fillText(text, 128, 68);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true });
+  labelCache.set(key, m); return m;
+}
+function makeLabel(d) {
+  if (d.kind === 'bomb') return null;
+  const sp = new THREE.Sprite(labelMaterial(d.kind === 'wild' ? '★' : String(d.value), d.garbage));
+  const w = 0.55 + d.size * 0.55; sp.scale.set(w, w / 2, 1); sp.renderOrder = 10;
+  scene.add(sp); return sp;
+}
 const bombMat = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.35, metalness: 0.4 });
 const fuseMat = new THREE.MeshBasicMaterial({ color: 0xffaa33 });
-function cubeGeo(s) {
+// 8面体：各面に三角形のUVを貼って、全部の面に数字が出るようにする
+function octaGeo(s) {
   const k = s.toFixed(3);
-  if (!geoCache.has(k)) geoCache.set(k, new THREE.BoxGeometry(s, s, s));
-  return geoCache.get(k);
+  if (geoCache.has(k)) return geoCache.get(k);
+  const r = s / 2, pos = [], uv = [];
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) {
+    const a = [sx * r, 0, 0], b = [0, sy * r, 0], c = [0, 0, sz * r];
+    const n = [ (b[1]-a[1])*(c[2]-a[2]) - (b[2]-a[2])*(c[1]-a[1]),
+                (b[2]-a[2])*(c[0]-a[0]) - (b[0]-a[0])*(c[2]-a[2]),
+                (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]) ];
+    const out = n[0] * sx + n[1] * sy + n[2] * sz > 0;
+    const tri = out ? [b, a, c] : [b, c, a];
+    pos.push(...tri[0], ...tri[1], ...tri[2]);
+    uv.push(0.5, 0.95, 0.03, 0.12, 0.97, 0.12);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  geoCache.set(k, g); return g;
 }
 function makeMesh(d) {
   let mesh;
@@ -226,13 +270,14 @@ function makeMesh(d) {
     const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), fuseMat);
     fuse.position.y = d.size / 2 + 0.05; mesh.add(fuse); d.fuseMesh = fuse;
   } else {
-    mesh = new THREE.Mesh(cubeGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
+    mesh = new THREE.Mesh(octaGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
     mesh.castShadow = true; mesh.receiveShadow = true;
   }
   return mesh;
 }
 function cssDie(el, spec) {
-  if (spec.kind === 'bomb') { el.style.background = '#15151a'; el.style.borderRadius = '50%'; el.textContent = '💣'; return; }
+  if (spec.kind === 'bomb') { el.style.background = '#15151a'; el.style.clipPath = 'circle(48%)'; el.textContent = '💣'; return; }
+  el.style.clipPath = '';
   el.style.borderRadius = '';
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   el.style.background = colorFor(spec.value); el.textContent = spec.value;
@@ -256,17 +301,20 @@ function createDie(spec, pos, vel, opts = {}) {
     kind: spec.kind, value: spec.value || 0, garbage: !!opts.garbage,
     age: 0, dangerT: 0, alive: true, fuse: -1, shot: opts.shot || null, shotT: 0,
   };
-  d.size = d.kind === 'bomb' ? 0.8 : d.kind === 'wild' ? 0.62 : sizeFor(d.value);
+  d.size = specSize(d);
   const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
-    .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.25).setAngularDamping(0.6);
+    .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.2).setAngularDamping(0.35);
   if (opts.angvel) bd.setAngvel(opts.angvel);
   d.body = world.createRigidBody(bd);
-  const cd = (d.kind === 'bomb' ? RAPIER.ColliderDesc.ball(d.size / 2) : RAPIER.ColliderDesc.cuboid(d.size / 2, d.size / 2, d.size / 2))
+  const r = d.size / 2;
+  const cd = (d.kind === 'bomb' ? RAPIER.ColliderDesc.ball(r)
+    : RAPIER.ColliderDesc.convexHull(new Float32Array([r,0,0, -r,0,0, 0,r,0, 0,-r,0, 0,0,r, 0,0,-r])))
     .setDensity(d.garbage ? 3.5 : 1).setFriction(0.5).setRestitution(0.2)
     .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
   d.collider = world.createCollider(cd, d.body);
   handleToDie.set(d.collider.handle, d);
   d.mesh = makeMesh(d); scene.add(d.mesh);
+  d.label = makeLabel(d);
   dice.push(d);
   return d;
 }
@@ -276,6 +324,7 @@ function removeDie(d) {
   handleToDie.delete(d.collider.handle);
   world.removeRigidBody(d.body);
   scene.remove(d.mesh);
+  if (d.label) scene.remove(d.label);
 }
 
 // ====== 演出 ======
@@ -422,13 +471,13 @@ addEventListener('keydown', e => {
 function currentPower() {
   if (!charging) return 0;
   const t = (performance.now() - chargeStart) / 900;
-  return Math.min(1, 0.3 + t * 0.7);
+  return Math.min(1, 0.4 + t * 0.6);
 }
 
 function fire(x, power, shotId) {
   if (time - lastFire < FIRE_COOLDOWN) return false;
   const spec = queue[0];
-  const s = spec.kind === 'bomb' ? 0.8 : spec.kind === 'num' ? sizeFor(spec.value) : 0.62;
+  const s = specSize(spec);
   // 発射口がふさがっていたら撃てない
   for (const d of dice) {
     if (!d.alive) continue;
@@ -440,7 +489,7 @@ function fire(x, power, shotId) {
   lastFire = time;
   queue.shift(); queue.push(randomSpec());
   let vel, angvel = { x: -8, y: 0, z: 0 };
-  const sp = 9 + 15 * power;
+  const sp = 11 + 15 * power;
   if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(5 + 8 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
   else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
   else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
@@ -510,10 +559,10 @@ function updateAim(power) {
   const key = spec.kind + (spec.value || '');
   if (key !== ghostKey) {
     if (ghost) scene.remove(ghost);
-    ghost = makeMesh({ kind: spec.kind, value: spec.value, size: spec.kind === 'bomb' ? 0.8 : spec.kind === 'num' ? sizeFor(spec.value) : 0.62 });
+    ghost = makeMesh({ kind: spec.kind, value: spec.value, size: specSize(spec) });
     ghostKey = key; scene.add(ghost);
   }
-  const s = spec.kind === 'bomb' ? 0.8 : spec.kind === 'num' ? sizeFor(spec.value) : 0.62;
+  const s = specSize(spec);
   const ready = time - lastFire >= FIRE_COOLDOWN;
   ghost.visible = ready && !over;
   ghost.position.set(aimX, s / 2 + 0.02 + (charging ? Math.sin(time * 40) * 0.02 * power : 0), LAUNCH_Z);
@@ -522,7 +571,7 @@ function updateAim(power) {
 
 // ====== リセット ======
 function reset() {
-  if (world) { for (const d of dice) if (d.alive) scene.remove(d.mesh); world.free(); }
+  if (world) { for (const d of dice) if (d.alive) { scene.remove(d.mesh); if (d.label) scene.remove(d.label); } world.free(); }
   for (const pt of particles) scene.remove(pt.m);
   particles = []; dice = []; incoming = [];
   buildWorld();
@@ -598,6 +647,7 @@ function render(dt) {
   for (const d of dice) {
     const q = d.body.translation(), r = d.body.rotation();
     d.mesh.position.set(q.x, q.y, q.z); d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+    if (d.label) d.label.position.set(q.x, q.y + d.size * 0.55 + 0.15, q.z);
     if (d.kind !== 'bomb') {
       const k = d.dangerT > 0 ? 1 + Math.sin(time * 18) * 0.04 * Math.min(1, d.dangerT) : 1;
       d.mesh.scale.setScalar(k);
