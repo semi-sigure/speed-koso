@@ -97,7 +97,7 @@ await RAPIER.init();
 document.getElementById('loading').remove();
 
 // ====== 定数 ======
-const W = 7, HALF_W = W / 2;
+const W = 8.5, HALF_W = W / 2;
 const NEAR_Z = 6, BASE_L = 12, EXTEND = 3.5;  // 手前の壁の位置、最初のステージの長さ、脱落で伸びる長さ
 const LAUNCH_Z = NEAR_Z - 1.0;
 const RED_Z = NEAR_Z - 2.5;
@@ -134,8 +134,8 @@ scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30303a, 0.9));
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
 const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
-const sizeFor = v => 1.0 * Math.min(2.5, 1 + (Math.log2(v) - 1) * 0.15); // 12面体の直径
-const specSize = sp => sp.kind === 'wild' ? 1.0 : sizeFor(sp.value);
+const sizeFor = v => 0.9 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12面体の直径（8192以上が多くても場が埋まりすぎないよう、ゆるやかに大きく）
+const specSize = sp => sp.kind === 'wild' ? 0.9 : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
 function faceTexture(key, draw) {
@@ -306,7 +306,7 @@ class Field {
     add(new THREE.BoxGeometry(W + 0.6, 0.5, 0.3), wallMat, 0, 0.25, NEAR_Z + 0.15);
     this.group.add(g); this.staticGroup = g;
     const ex = L - BASE_L;
-    this.camBase = new THREE.Vector3(this.ox, 10.5 + ex * 0.55, NEAR_Z + 5.5 + ex * 0.3);
+    this.camBase = new THREE.Vector3(this.ox, 11.5 + ex * 0.55, NEAR_Z + 6.2 + ex * 0.3);
     this.camLook = new THREE.Vector3(this.ox, 0, cz - 0.3);
     this.light.position.set(this.ox - 5, 14, cz + 6); this.light.target.position.set(this.ox, 0, cz);
     renderer.shadowMap.needsUpdate = true;
@@ -317,7 +317,7 @@ class Field {
       .setTranslation(0, 4, this.farZ - 0.15).setFriction(0.3).setRestitution(0.05), this.fixed);
   }
   reset() {
-    if (this.world) { for (const d of this.dice) this.removeMeshes(d); this.world.free(); }
+    if (this.world) { for (const d of this.dice) this.removeMeshes(d); if (this.ghost) { this.group.remove(this.ghost.mesh); this.group.remove(this.ghost.label); } this.world.free(); }
     this.L = BASE_L;
     this.world = new RAPIER.World({ x: 0, y: -22, z: 0 });
     this.eq = new RAPIER.EventQueue(true);
@@ -332,7 +332,7 @@ class Field {
     this.backCol = null; this.makeBackWall();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -424,6 +424,7 @@ class Field {
     for (const [h1, h2] of pairs) {
       const a = this.h2d.get(h1), b = this.h2d.get(h2);
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
+      if (a.garbage && b.garbage) continue; // おじゃま同士は合体しない
       if (!(a.kind === 'wild' || b.kind === 'wild' || a.value === b.value)) continue;
       used.add(a); used.add(b);
       this.mergePair(a, b);
@@ -432,17 +433,10 @@ class Field {
 
   // ---- 発射 ----
   fire(x, power, shotId) {
-    if (this.over || this.time - this.lastFire < FIRE_COOLDOWN) return false;
-    const spec0 = this.queue[0], s = specSize(this.shownSpec(0));
-    const spec = spec0;
-    for (const d of this.dice) {
-      if (!d.alive) continue;
-      const q = d.body.translation();
-      if (Math.abs(q.x - x) < (s + d.size) / 2 && Math.abs(q.z - LAUNCH_Z) < (s + d.size) / 2 && q.y < 1.5) {
-        if (this.isPlayer) popText(this, { x, y: 0.5, z: LAUNCH_Z }, 'ふさがってる！', '#ff6a5a', 18);
-        return false;
-      }
-    }
+    if (this.over || !this.ghost) return false;
+    const spec = this.queue[0], gp = this.ghost.body.translation(), gy = this.ghost.y;
+    x = gp.x;
+    this.removeGhost();
     this.lastFire = this.time;
     this.endTurn();
     this.turn = { active: true, n: 0, quiet: 0 };
@@ -457,8 +451,39 @@ class Field {
     else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
     else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
     else vel = { x: 0, y: 0, z: -sp };
-    this.createDie(shotSpec, { x, y: s / 2 + 0.02, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+    this.createDie(shotSpec, { x, y: gy, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+    // 撃ったら、たまっていたおじゃまが降ってくる
+    let k2 = 0;
+    for (const g of this.incoming) if (g.t === null) g.t = 0.35 + (k2++) * 0.3;
     return true;
+  }
+
+  // ---- 発射待ちのサイコロ（撃つ前から当たり判定あり） ----
+  ghostY(s) { const g = dodecaGeo(s); if (!g.boundingBox) g.computeBoundingBox(); return -g.boundingBox.min.y + 0.02; }
+  updateGhost() {
+    const ready = !this.over && this.time - this.lastFire >= FIRE_COOLDOWN;
+    if (!ready) { this.removeGhost(); return; }
+    const spec = this.shownSpec(0), key = spec.kind + (spec.value || '');
+    if (this.ghost && this.ghost.key !== key) this.removeGhost();
+    const s = specSize(spec), y = this.ghostY(s);
+    if (!this.ghost) {
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(this.aimX, y, LAUNCH_Z));
+      const P = dodecaGeo(s).getAttribute('position');
+      this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array)).setFriction(0.45).setRestitution(0.2), body);
+      const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
+      mesh.castShadow = true;
+      const label = new THREE.Sprite(labelMaterial(spec.kind === 'wild' ? '★' : String(spec.value)));
+      const lw = 0.55 + s * 0.55; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+      this.group.add(mesh); this.group.add(label);
+      this.ghost = { body, mesh, label, key, s, y };
+    } else this.ghost.body.setNextKinematicTranslation({ x: this.aimX, y, z: LAUNCH_Z });
+  }
+
+  removeGhost() {
+    if (!this.ghost) return;
+    this.world.removeRigidBody(this.ghost.body);
+    this.group.remove(this.ghost.mesh); this.group.remove(this.ghost.label);
+    this.ghost = null;
   }
 
   // ---- 倍率 ----
@@ -481,7 +506,7 @@ class Field {
   }
 
   // ---- おじゃま ----
-  receive(n) { for (let k = 0; k < n; k++) this.incoming.push({ t: 2.5 + k * 0.35 }); }
+  receive(n) { for (let k = 0; k < n; k++) this.incoming.push({ t: null }); } // 撃つまで降ってこない
   dropGarbage() {
     const onField = new Set(this.dice.filter(d => d.alive && d.kind === 'num').map(d => d.value));
     // おじゃま同士の合体で送り返しが増え続けないよう、32と64だけにする
@@ -497,6 +522,8 @@ class Field {
   // ---- 1コマ進める ----
   step() {
     this.time += STEP;
+    this.updateGhost();
+    if (this.pending) { this.pending.t -= STEP; if (this.pending.t <= 0) { const p = this.pending; this.pending = null; this.fire(this.aimX, p.power, p.shot); } }
     for (const d of this.dice) {
       if (!d.alive || !d.shot) continue;
       d.shotT += STEP;
@@ -506,8 +533,9 @@ class Field {
     this.world.step(this.eq);
     this.handleCollisions();
     if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
-    for (const g of this.incoming) g.t -= STEP;
-    while (this.incoming.length && this.incoming[0].t <= 0) { this.incoming.shift(); this.dropGarbage(); }
+    for (const g of this.incoming) if (g.t !== null) g.t -= STEP;
+    const ready = this.incoming.filter(g => g.t !== null && g.t <= 0);
+    if (ready.length) { this.incoming = this.incoming.filter(g => !ready.includes(g)); ready.forEach(() => this.dropGarbage()); }
     let worst = 0;
     for (const d of this.dice) {
       if (!d.alive) continue;
@@ -528,7 +556,7 @@ class Field {
   // ---- CPU ----
   think() {
     this.thinkT -= STEP;
-    if (this.thinkT > 0 || this.over) return;
+    if (this.thinkT > 0 || this.over || this.pending || !this.ghost) return;
     this.thinkT = 0.6 + Math.random() * 0.7;
     // 狙う相手：ピンチの方を狙いやすい
     const es = enemiesOf(this);
@@ -543,17 +571,19 @@ class Field {
     const danger = live.find(d => d.body.translation().z > RED_Z - 0.6);
     if (danger) {
       const q = danger.body.translation();
-      if (Math.abs(q.z - LAUNCH_Z) > 1.2) { this.fire(Math.max(-lim, Math.min(lim, q.x)), 1, 'straight'); return; }
+      if (Math.abs(q.z - LAUNCH_Z) > 1.2) { this.aimAt(Math.max(-lim, Math.min(lim, q.x)), 1, 'straight'); return; }
     }
     // 同じ数字があれば狙う
     const matches = live.filter(d => d.kind === 'num' && (spec.kind === 'wild' || d.value === spec.value));
     if (matches.length) {
       const t = matches[Math.floor(Math.random() * matches.length)].body.translation();
       const x = Math.max(-lim, Math.min(lim, t.x + (Math.random() - 0.5) * 0.5));
-      if (this.fire(x, Math.random() * 0.25, 'straight')) return;
+      this.aimAt(x, Math.random() * 0.25, 'straight'); return;
     }
     const x = (Math.random() * 2 - 1) * lim;
-    if (!this.fire(x, Math.random() * 0.4, Math.random() < 0.15 ? 'lob' : 'straight')) this.thinkT = 0.15;
+    this.aimAt(x, Math.random() * 0.4, Math.random() < 0.15 ? 'lob' : 'straight');
+  }
+  aimAt(x, power, shot) { this.aimX = x; this.pending = { power, shot, t: 0.3 };
   }
 
   // ---- 表示 ----
@@ -563,6 +593,11 @@ class Field {
       d.mesh.position.set(q.x, q.y, q.z); d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
       d.label.position.set(q.x, q.y + d.size * 0.55 + 0.15, q.z);
       d.mesh.scale.setScalar(d.dangerT > 0 ? 1 + Math.sin(this.time * 18) * 0.04 * Math.min(1, d.dangerT) : 1);
+    }
+    if (this.ghost) {
+      const q = this.ghost.body.translation();
+      this.ghost.mesh.position.set(q.x, q.y, q.z);
+      this.ghost.label.position.set(q.x, q.y + this.ghost.s * 0.55 + 0.15, q.z);
     }
     this.redMat.opacity = 0.22 + (this.worst > 0 && !this.over ? Math.abs(Math.sin(this.time * 10)) * 0.25 : 0);
   }
@@ -644,7 +679,7 @@ function resetAll() {
 }
 
 // ====== 入力 ======
-let aimX = 0, charging = false, chargeStart = 0;
+let charging = false, chargeStart = 0;
 const raycaster = new THREE.Raycaster();
 const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 canvas.addEventListener('mousemove', e => {
@@ -653,8 +688,8 @@ canvas.addEventListener('mousemove', e => {
   const m = new THREE.Vector2(e.clientX / r.w * 2 - 1, -(e.clientY / r.h) * 2 + 1);
   raycaster.setFromCamera(m, player.camera);
   const hit = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(aimPlane, hit)) aimX = hit.x - player.ox;
-  const lim = HALF_W - 0.5; aimX = Math.max(-lim, Math.min(lim, aimX));
+  const lim = HALF_W - 0.5;
+  if (raycaster.ray.intersectPlane(aimPlane, hit)) player.aimX = Math.max(-lim, Math.min(lim, hit.x - player.ox));
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
@@ -667,7 +702,7 @@ addEventListener('mouseup', e => {
   const power = currentPower();
   charging = false;
   if (player.over || ended) return;
-  player.fire(aimX, power, SHOTS[player.shotIdx].id);
+  player.fire(player.aimX, power, SHOTS[player.shotIdx].id);
 });
 addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') resetAll();
@@ -682,11 +717,12 @@ $('btnR').onclick = resetAll;
 
 // ====== 照準（自分だけ） ======
 const aimLineMat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.3, gapSize: 0.25, transparent: true, opacity: 0.5 });
-let aimLine = null, ghost = null, ghostKey = '';
+let aimLine = null;
 function updateAim() {
   const id = SHOTS[player.shotIdx].id, pts = [], far = player.farZ + 0.3, len = LAUNCH_Z - far;
   for (let k = 0; k <= 24; k++) {
     const t = k / 24;
+    const aimX = player.ghost ? player.ghost.body.translation().x : player.aimX;
     let x = aimX, y = 0.05;
     const z = LAUNCH_Z - t * len;
     if (id === 'curveR') x = aimX - Math.sin(t * Math.PI * 0.9) * 1.2 + t * t * 2.4;
@@ -697,16 +733,6 @@ function updateAim() {
   if (aimLine) { player.group.remove(aimLine); aimLine.geometry.dispose(); }
   aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), aimLineMat);
   aimLine.computeLineDistances(); aimLine.visible = !player.over && !ended; player.group.add(aimLine);
-  const spec = player.shownSpec(0), key = spec.kind + (spec.value || '');
-  if (key !== ghostKey) {
-    if (ghost) player.group.remove(ghost);
-    const s = specSize(spec);
-    ghost = new THREE.Mesh(dodecaGeo(s), spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
-    ghost.castShadow = true; ghostKey = key; player.group.add(ghost);
-  }
-  const s = specSize(spec);
-  ghost.visible = player.time - player.lastFire >= FIRE_COOLDOWN && !player.over && !ended;
-  ghost.position.set(aimX, s / 2 + 0.02, LAUNCH_Z);
 }
 
 // ====== 自分のHUD ======
@@ -720,13 +746,13 @@ function updateMainHud(power) {
   const bl = Object.keys(player.buffs).sort((a, b) => a - b);
   $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
-  if (player.incoming.length && !player.over) { inc.textContent = `⚠ おじゃま ×${player.incoming.length} 接近中！`; inc.style.opacity = 1; } else inc.style.opacity = 0;
+  if (player.incoming.length && !player.over) { inc.textContent = `⚠ おじゃま ×${player.incoming.length}（撃つと降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
   const dz = $('danger');
   if (player.worst > 0.05 && !player.over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - player.worst).toFixed(1)} 秒`; } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
   const pw = $('powerWrap');
   if (charging && !player.over && !ended) {
-    const v = new THREE.Vector3(player.ox + aimX + 1.0, 0.3, LAUNCH_Z - 0.6).project(player.camera), r = rects[0];
+    const v = new THREE.Vector3(player.ox + player.aimX + 1.0, 0.3, LAUNCH_Z - 0.6).project(player.camera), r = rects[0];
     pw.style.left = (r.x + (v.x + 1) / 2 * r.w) + 'px'; pw.style.top = Math.min(r.y + (1 - v.y) / 2 * r.h, innerHeight - 8) + 'px';
     pw.style.opacity = 1; $('power').style.height = (power * 100) + '%';
     pw.classList.toggle('max', power >= 1);
