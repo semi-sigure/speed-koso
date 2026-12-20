@@ -80,7 +80,7 @@
 </div>
 <div id="help" class="hud">
   <b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>右クリック</b> 打ち方　<b>スペース</b> 狙う相手　<b>R</b> やり直し<br>
-  同じ数字をぶつけて合体／128以上でおじゃま送信／おじゃまはその数字以上の合体を隣で起こすと消える／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
+  同じ数字をぶつけて合体／128以上でその半分の数字のおじゃまを送信／おじゃまはその数字以上の合体を隣で起こすと消える／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
 </div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
@@ -117,7 +117,7 @@ const SHOTS = [
   { id: 'curveL', name: '← カーブ' },
   { id: 'lob', name: 'ロブ（山なり）' },
 ];
-const GARBAGE_TABLE = v => v >= 1024 ? 4 : v >= 512 ? 3 : v >= 256 ? 2 : v >= 128 ? 1 : 0;
+const GARBAGE_MIN = 128; // これ以上を作ると、その半分の数字のおじゃまを1個送る
 
 // ====== 描画の土台 ======
 const canvas = document.getElementById('c');
@@ -419,15 +419,18 @@ class Field {
     this.score += val;
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
-    let g = fromGarbage ? 0 : GARBAGE_TABLE(val);
-    // 相殺：自分に向かっているおじゃまを先に消す
-    let cancel = 0;
-    while (g > 0 && this.incoming.length) { this.incoming.pop(); g--; cancel++; }
-    if (cancel && this.isPlayer) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺 ×${cancel}`, '#7fd8ff', 22);
-    if (g > 0) {
-      this.sent += g;
-      const to = sendGarbage(this, g);
-      if (to && this.isPlayer) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ×${g} → ${to.name}`, '#ffcf4a', 24), 150);
+    if (!fromGarbage && val >= GARBAGE_MIN) {
+      const gv = val / 2;
+      // 相殺：自分に向かっているおじゃまがあれば、送る代わりに一番大きいものを1個消す
+      if (this.incoming.length) {
+        let bi = 0; this.incoming.forEach((g, i) => { if (g.value > this.incoming[bi].value) bi = i; });
+        const c = this.incoming.splice(bi, 1)[0];
+        if (this.isPlayer) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺（${c.value}）`, '#7fd8ff', 22);
+      } else {
+        this.sent++;
+        const to = sendGarbage(this, gv);
+        if (to && this.isPlayer) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${gv} → ${to.name}`, '#ffcf4a', 24), 150);
+      }
     }
   }
   handleCollisions() {
@@ -519,13 +522,9 @@ class Field {
   }
 
   // ---- おじゃま ----
-  receive(n) { for (let k = 0; k < n; k++) this.incoming.push({ t: null, born: this.time }); } // 撃つか、10秒たつと降ってくる
-  dropGarbage() {
-    const onField = new Set(this.dice.filter(d => d.alive && d.kind === 'num').map(d => d.value));
-    // おじゃま同士の合体で送り返しが増え続けないよう、32と64だけにする
-    const cands = [32, 64].filter(v => !onField.has(v));
-    const list = cands.length ? cands : [32, 64];
-    const v = list[Math.floor(Math.random() * list.length)], s = sizeFor(v);
+  receive(v) { this.incoming.push({ t: null, born: this.time, value: v }); } // 撃つか、10秒たつと降ってくる
+  dropGarbage(v) {
+    const s = sizeFor(v);
     const x = (Math.random() * 2 - 1) * (HALF_W - s / 2 - 0.1);
     this.createDie({ kind: 'num', value: v }, { x, y: 3.5, z: this.farZ + s / 2 + 0.3 }, { x: 0, y: 0, z: 4 + Math.random() * 3 },
       { garbage: true, angvel: { x: 3, y: Math.random() * 2 - 1, z: 0 } });
@@ -552,7 +551,7 @@ class Field {
       if (g.t !== null) g.t -= STEP;
     }
     const ready = this.incoming.filter(g => g.t !== null && g.t <= 0);
-    if (ready.length) { this.incoming = this.incoming.filter(g => !ready.includes(g)); ready.forEach(() => this.dropGarbage()); }
+    if (ready.length) { this.incoming = this.incoming.filter(g => !ready.includes(g)); ready.forEach(g => this.dropGarbage(g.value)); }
     let worst = 0;
     for (const d of this.dice) {
       if (!d.alive) continue;
@@ -636,7 +635,7 @@ class Field {
     this.hud.info.textContent = `${m > 1 ? '倍率×' + m + '　' : ''}最大 ${this.maxValue || '-'}　送った ${this.sent}`;
     let w = '';
     if (!this.over) {
-      if (this.incoming.length) w = `⚠ おじゃま ×${this.incoming.length}`;
+      if (this.incoming.length) w = `⚠ おじゃま ${this.incoming.map(g => g.value).join('・')}`;
       if (this.worst > 0.05) w += `　危険 ${(DANGER_TIME - this.worst).toFixed(1)}秒`;
     }
     this.hud.warn.textContent = w;
@@ -658,14 +657,14 @@ const player = fields[0];
 let ended = false;
 
 function enemiesOf(f) { return fields.filter(x => x.team !== f.team && !x.over); }
-function sendGarbage(from, n) {
+function sendGarbage(from, v) {
   let t = fields[from.target];
   if (!t || t.over || t.team === from.team) {
     const es = enemiesOf(from);
     if (!es.length) return null;
     t = es[0]; from.target = t.i;
   }
-  t.receive(n);
+  t.receive(v);
   return t;
 }
 function eliminate(f) {
@@ -764,7 +763,7 @@ function updateMainHud(power) {
   $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
   if (player.incoming.length && !player.over) { const wait = Math.max(0, GARBAGE_WAIT - Math.max(...player.incoming.filter(g => g.t === null).map(g => player.time - g.born), 0));
-    inc.textContent = `⚠ おじゃま ×${player.incoming.length}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
+    inc.textContent = `⚠ おじゃま ${player.incoming.map(g => g.value).join('・')}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
   const dz = $('danger');
   if (player.worst > 0.05 && !player.over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - player.worst).toFixed(1)} 秒`; } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
