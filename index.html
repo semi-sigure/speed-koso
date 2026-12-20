@@ -55,7 +55,7 @@
 <div id="top" class="hud"><div id="title">スピードこそが重要だ</div><div id="score">0</div><div id="maxv">最大 -</div></div>
 <div id="left" class="hud">
   <b>マウス</b>：左右に狙う<br>
-  <b>左クリック</b>：長押しで力をためて発射<br>
+  <b>左クリック</b>：発射（長押しで強く）<br>
   <b>右クリック</b>：打ち方を切り替え<br>
   <b>R</b>：リスタート<br><br>
   同じ数字をぶつけて合体！<br>
@@ -84,20 +84,20 @@ await RAPIER.init();
 document.getElementById('loading').remove();
 
 // ====== 定数 ======
-const W = 7, L = 18;               // レーン幅・長さ
+const W = 7, L = 12;               // レーン幅・長さ
 const HALF_W = W / 2, HALF_L = L / 2;
 const LAUNCH_Z = HALF_L - 1.0;     // 発射位置
-const RED_Z = HALF_L - 3.2;        // これより手前が赤エリア
+const RED_Z = HALF_L - 2.5;        // これより手前が赤エリア
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
-let SPEED_MIN = 18, SPEED_MAX = 34; // ためなし＝奥に届く速さ、マックス＝ぶつける力が強い
+let SPEED_MIN = 14, SPEED_MAX = 26; // ためなし＝奥に届く速さ、マックス＝ぶつける力が強い
 const SHOTS = [
   { id: 'straight', name: 'ストレート' },
   { id: 'curveR', name: 'カーブ →' },
   { id: 'curveL', name: '← カーブ' },
   { id: 'lob', name: 'ロブ（山なり）' },
 ];
-const SPECIAL_RATE = { bomb: 0.04, wild: 0.04 };
+const SPECIAL_RATE = { bomb: 0, wild: 0.04 }; // 爆弾はなし
 const GARBAGE_TABLE = v => v >= 1024 ? 4 : v >= 512 ? 3 : v >= 256 ? 2 : v >= 128 ? 1 : 0;
 
 // ====== 描画 ======
@@ -110,8 +110,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x14161c);
 scene.fog = new THREE.Fog(0x14161c, 26, 46);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
-camera.position.set(0, 12.5, HALF_L + 5.5);
-camera.lookAt(0, 0, -0.8);
+camera.position.set(0, 10.5, HALF_L + 5.5);
+camera.lookAt(0, 0, -0.3);
 
 scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30303a, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -143,7 +143,7 @@ redZone.rotation.x = -Math.PI / 2; redZone.position.set(0, 0.01, (RED_Z + HALF_L
 const redLine = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.08), new THREE.MeshBasicMaterial({ color: 0xff4040 }));
 redLine.rotation.x = -Math.PI / 2; redLine.position.set(0, 0.015, RED_Z); scene.add(redLine);
 // 床のライン
-for (let i = 1; i < 7; i++) {
+for (let i = 1; RED_Z - i * 2.2 > -HALF_L + 0.5; i++) {
   const ln = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.03), new THREE.MeshBasicMaterial({ color: 0x3a4255 }));
   ln.rotation.x = -Math.PI / 2; ln.position.set(0, 0.012, RED_Z - i * 2.2); scene.add(ln);
 }
@@ -523,7 +523,7 @@ addEventListener('keydown', e => {
 });
 function currentPower() {
   if (!charging) return 0;
-  const t = (performance.now() - chargeStart) / 900;
+  const t = (performance.now() - chargeStart) / 500;
   return Math.min(1, t);
 }
 
@@ -543,7 +543,7 @@ function fire(x, power, shotId) {
   queue.shift(); queue.push(randomSpec());
   let vel, angvel = { x: -8, y: 0, z: 0 };
   const sp = SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power;
-  if (shotId === 'lob') { vel = { x: 0, y: 6 + 2 * power, z: -(14.5 + 10 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
+  if (shotId === 'lob') { vel = { x: 0, y: 5 + 2 * power, z: -(11 + 8 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
   else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
   else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
   else vel = { x: 0, y: 0, z: -sp };
@@ -602,7 +602,7 @@ function updateAim(power) {
     if (id === 'curveR') x = aimX - Math.sin(t * Math.PI * 0.9) * 1.2 + t * t * 2.4;
     if (id === 'curveL') x = aimX + Math.sin(t * Math.PI * 0.9) * 1.2 - t * t * 2.4;
     if (id === 'lob') { z = LAUNCH_Z - t * (4 + 6 * p); y = 0.05 + Math.sin(t * Math.PI) * (1.2 + 1.5 * p); }
-    pts.push(new THREE.Vector3(Math.max(-HALF_W, Math.min(HALF_W, x)), y, z));
+    pts.push(new THREE.Vector3(Math.max(-HALF_W, Math.min(HALF_W, x)), y, Math.max(z, -HALF_L + 0.3)));
   }
   if (aimLine) { aimGroup.remove(aimLine); aimLine.geometry.dispose(); }
   aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), aimLineMat);
@@ -729,8 +729,8 @@ function render(dt) {
   else dz.style.opacity = 0;
   redMat.opacity = 0.22 + (worstDanger > 0 ? Math.abs(Math.sin(time * 10)) * 0.25 : 0);
   shake = Math.max(0, shake - dt * 1.6);
-  camera.position.set((Math.random() - 0.5) * shake, 12.5 + (Math.random() - 0.5) * shake, HALF_L + 5.5);
-  camera.lookAt(0, 0, -0.8);
+  camera.position.set((Math.random() - 0.5) * shake, 10.5 + (Math.random() - 0.5) * shake, HALF_L + 5.5);
+  camera.lookAt(0, 0, -0.3);
   renderer.render(scene, camera);
 }
 
