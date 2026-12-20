@@ -104,7 +104,7 @@ const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
 const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速さ／マックス
 const CHARGE_TIME = 0.25;                       // マックスまでためる秒数
-const WILD_RATE = 0.04;
+const WILD_RATE = 0;      // レインボー（ワイルド）サイコロは出さない
 const DENSITY_SHOT = 0.8, DENSITY_REST = 0.2;  // 撃った直後は重く、場に落ちているサイコロは軽く
 const BUFF_SHOTS = 10;
 const GARBAGE_WAIT = 10;                        // 撃たなくてもこの秒数でおじゃまが降る                          // 倍率が続く発数
@@ -161,8 +161,10 @@ const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
 const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
 const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12面体の直径（8192以上が多くても場が埋まりすぎないよう、ゆるやかに大きく）
-const BLOCK_SIZE = 1.5;
-const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? BLOCK_SIZE : sizeFor(sp.value);
+const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
+const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
+const DUEL_BIG_EVERY = 15;           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
+const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : BLOCK_SIZE) : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
 function faceTexture(key, draw) {
@@ -185,7 +187,13 @@ function numberMaterial(v, garbage) {
   const key = v + (garbage ? 'g' : '');
   if (matCache.has(key)) return matCache.get(key);
   const tex = faceTexture(key, g => {
-    g.fillStyle = garbage ? '#3a3a42' : colorFor(v); g.fillRect(0, 0, 256, 256);
+    g.fillStyle = colorFor(v); g.fillRect(0, 0, 256, 256);
+    if (garbage) {
+      // おじゃま：数字の色を暗くして、斜めのしま模様
+      g.fillStyle = 'rgba(10,10,16,0.55)'; g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 14;
+      for (let k = -256; k < 512; k += 44) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
+    }
     pent(g, 0.78); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
     if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
     const s = String(v), fs = s.length <= 2 ? 84 : s.length === 3 ? 62 : s.length === 4 ? 48 : s.length === 5 ? 38 : 31;
@@ -257,6 +265,7 @@ function cssDie(el, spec) {
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   el.style.background = colorFor(spec.value); el.textContent = spec.value;
 }
+const rand = (a, b) => a + Math.random() * (b - a);
 function randomSpec() {
   if (Math.random() < WILD_RATE) return { kind: 'wild' };
   const vals = [2, 2, 2, 4, 4, 4, 8, 8, 8, 16, 16, 32, 32, 64];
@@ -399,7 +408,7 @@ class Field {
     this.tilt = 0; this.makeFloor();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -410,7 +419,7 @@ class Field {
 
   // ---- サイコロ ----
   createDie(spec, pos, vel, opts = {}) {
-    const d = { kind: spec.kind, value: spec.value || 0, garbage: !!opts.garbage, age: 0, dangerT: 0, alive: true, shot: opts.shot || null, shotT: 0 };
+    const d = { kind: spec.kind, value: spec.value || 0, big: !!spec.big, garbage: !!opts.garbage, age: 0, dangerT: 0, alive: true, shot: opts.shot || null, shotT: 0 };
     d.size = specSize(d);
     const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
       .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.15).setAngularDamping(0.3);
@@ -615,6 +624,32 @@ class Field {
     popText(this, { x: 0, y: 2, z: LAUNCH_Z - 3 }, `倍率 ×${k} 獲得！（${BUFF_SHOTS}発）`, '#ffe14a', 30);
   }
 
+  // ---- 終盤：1人になったら／1人同士になったら ----
+  endgame() {
+    const mate = fields.find(x => x.team === this.team && x !== this);
+    const alone = !mate || mate.over;
+    if (!alone) return;
+    if (this.aloneT < 0) this.aloneT = rand(...ALONE_BLOCK_EVERY);
+    this.aloneT -= STEP;
+    if (this.aloneT <= 0) {
+      this.aloneT = rand(...ALONE_BLOCK_EVERY);
+      const s = BLOCK_SIZE, x = rand(-1, 1) * (HALF_W - s / 2 - 0.1);
+      this.createDie({ kind: 'block' }, { x, y: 4, z: rand(this.farZ + s, this.slopeLine) }, { x: 0, y: 0, z: 0 }, { garbage: true, angvel: { x: 2, y: 0, z: 0 } });
+      popText(this, { x, y: 2, z: this.slopeLine }, '消えないサイコロ！', '#ff8a7a', 24);
+    }
+    const duel = enemiesOf(this).length === 1 && fields.filter(x => !x.over).length === 2;
+    if (!duel) return;
+    if (this.duelT < 0) this.duelT = DUEL_BIG_EVERY;
+    this.duelT -= STEP;
+    if (this.duelT <= 0) {
+      this.duelT = DUEL_BIG_EVERY;
+      const mid = (this.farZ + NEAR_Z) / 2 - 1;
+      this.createDie({ kind: 'block', big: true }, { x: rand(-1, 1), y: 5, z: mid + rand(-1.5, 1.5) }, { x: 0, y: 0, z: 0 }, { garbage: true, angvel: { x: 1, y: 0, z: 0 } });
+      this.shake = Math.max(this.shake, 0.5);
+      popText(this, { x: 0, y: 2.5, z: mid }, '巨大な消えないサイコロ！', '#ff5a4a', 30);
+    }
+  }
+
   // ---- おじゃま ----
   receive(v, block = false) { this.incoming.push({ t: null, born: this.time, value: v, block }); } // 撃つか、10秒たつと降ってくる
   dropGarbage(g) {
@@ -634,6 +669,7 @@ class Field {
   step() {
     this.time += STEP;
     if (this.tiltT > 0) this.tiltT = Math.max(0, this.tiltT - STEP);
+    this.endgame();
     const want = this.tiltT > 0 ? TILT_ANGLE : 0;
     if (this.tilt !== want) {
       const sp = TILT_ANGLE * STEP; // 1秒かけて傾く／戻る
@@ -786,7 +822,7 @@ function eliminate(f) {
   f.over = true; f.incoming = [];
   popText(f, { x: 0, y: 1, z: 0 }, '脱落！', '#ff5a4a', 40);
   const mate = fields.find(x => x.team === f.team && x !== f && !x.over);
-  if (mate && !mate.extended) mate.extend();
+  // 1人になってもステージは伸ばさない（代わりに消えないサイコロが降ってくる）
   for (const x of fields) if (x.target === f.i) { const es = enemiesOf(x); if (es.length) x.target = es[0].i; }
   const alive0 = fields.some(x => x.team === 0 && !x.over), alive1 = fields.some(x => x.team === 1 && !x.over);
   if (!alive0 || !alive1) endGame(alive0);
