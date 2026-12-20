@@ -15,6 +15,8 @@
   #title { font-weight: 900; font-size: 15px; letter-spacing: .1em; color: #ffcf4a; }
   #score { font-size: 28px; font-weight: 800; }
   #maxv { font-size: 13px; color: #aab; }
+  #clock { font-size: 14px; font-weight: 800; color: #7fd8ff; margin-top: 2px; }
+  #clock span { color: #aab; font-weight: 600; font-size: 12px; }
   #right { top: 12px; width: 150px; text-align: center; }
   .card { background: rgba(20,22,28,.75); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
   .lbl { font-size: 11px; color: #99a; margin-bottom: 4px; }
@@ -29,10 +31,10 @@
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
   #help { left: 12px; bottom: 10px; max-width: 62vw; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
   #help b { color: #fff; }
-  #incoming { top: 96px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
+  #incoming { top: 116px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; white-space: nowrap; }
-  #tilt { top: 160px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ffb84a; opacity: 0; white-space: nowrap; }
-  #danger { top: 128px; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #ff4a4a; opacity: 0; white-space: nowrap; }
+  #tilt { top: 180px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ffb84a; opacity: 0; white-space: nowrap; }
+  #danger { top: 148px; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #ff4a4a; opacity: 0; white-space: nowrap; }
   #powerWrap { position: fixed; pointer-events: none; width: 14px; height: 90px; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.5);
     border-radius: 8px; overflow: hidden; transform: translate(0, -100%); opacity: 0; transition: opacity .1s; }
   #power { position: absolute; bottom: 0; left: 0; right: 0; height: 0; background: linear-gradient(0deg,#4ad,#fd4,#f54); }
@@ -70,7 +72,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="top" class="hud"><div id="title">スピードこそが重要だ（おじゃま合体版）</div><div id="score">0</div><div id="maxv">最大 -</div></div>
+<div id="top" class="hud"><div id="title">スピードこそが重要だ（おじゃま合体版）</div><div id="score">0</div><div id="maxv">最大 -</div><div id="clock"></div></div>
 <div id="right" class="hud">
   <div class="card"><div class="lbl">いま</div><div id="cur" class="die"></div>
     <div class="lbl" style="margin-top:6px">つぎ</div><div id="next" class="die small"></div></div>
@@ -138,6 +140,11 @@ function splitGarbage(total) {
   }
   return pieces.sort((a, b) => b - a);
 }
+// 届いているおじゃまを短く表示（例：消えない✕・256×3・64×4）
+function garbageText(list) {
+  const blocks = list.filter(g => g.block).length, nums = list.filter(g => !g.block).map(g => g.value);
+  return [blocks ? `消えない✕${blocks > 1 ? '×' + blocks : ''}` : '', nums.length ? fmtList(nums) : ''].filter(Boolean).join('・');
+}
 // [512,256,256] → "512・256×2"
 function fmtList(list) {
   const m = new Map(); list.forEach(v => m.set(v, (m.get(v) || 0) + 1));
@@ -164,7 +171,14 @@ const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12�
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
-const DUEL_SHOT_BLOCK_RATE = 0.15;  // 1人同士のとき、撃つサイコロが消えないサイコロになる確率           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
+const DUEL_SHOT_BLOCK_RATE = 0.15;
+// 時間イベント（全員のフィールドで同時に起きる）
+const EVENTS = [
+  { at: 60,  name: '2の雨（10秒）', run: f => { f.rainT = 10; } },
+  { at: 120, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096); } },
+  { at: 180, name: '全員 ×8（20発）', run: f => { f.buffs[8] = (f.buffs[8] || 0) + 20; } },
+];
+const RAIN_EVERY = 0.3; // 2の雨：この秒数ごとに1個  // 1人同士のとき、撃つサイコロが消えないサイコロになる確率           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
 const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : BLOCK_SIZE) : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
@@ -411,7 +425,7 @@ class Field {
     this.tilt = 0; this.makeFloor();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -629,6 +643,15 @@ class Field {
     popText(this, { x: 0, y: 2, z: LAUNCH_Z - 3 }, `倍率 ×${k} 獲得！（${BUFF_SHOTS}発）`, '#ffe14a', 30);
   }
 
+  // 普通のサイコロを空から降らせる（赤いエリアには落とさない）
+  dropNumber(v) {
+    const s = sizeFor(v);
+    const x = rand(-1, 1) * (HALF_W - s / 2 - 0.1);
+    const z = rand(this.farZ + s / 2 + 0.2, RED_Z - 1.5 - s / 2);
+    this.createDie({ kind: 'num', value: v }, { x, y: 4 + Math.random() * 2, z }, { x: 0, y: 0, z: 0 },
+      { angvel: { x: rand(-3, 3), y: rand(-3, 3), z: rand(-3, 3) } });
+  }
+
   // ---- 終盤：1人になったら／1人同士になったら ----
   endgame() {
     const mate = fields.find(x => x.team === this.team && x !== this);
@@ -675,6 +698,10 @@ class Field {
     this.time += STEP;
     if (this.tiltT > 0) this.tiltT = Math.max(0, this.tiltT - STEP);
     this.endgame();
+    if (this.rainT > 0) {
+      this.rainT -= STEP; this.rainAcc += STEP;
+      while (this.rainAcc >= RAIN_EVERY) { this.rainAcc -= RAIN_EVERY; this.dropNumber(2); }
+    }
     const want = this.tiltT > 0 ? TILT_ANGLE : 0;
     if (this.tilt !== want) {
       const sp = TILT_ANGLE * STEP; // 1秒かけて傾く／戻る
@@ -784,7 +811,7 @@ class Field {
     this.hud.info.textContent = `${m > 1 ? '倍率×' + m + '　' : ''}最大 ${this.maxValue || '-'}　送った ${this.sent}`;
     let w = '';
     if (!this.over) {
-      if (this.incoming.length) w = `⚠ おじゃま ${this.incoming.map(g => g.block ? '✕' : g.value).join('・')}`;
+      if (this.incoming.length) w = `⚠ おじゃま ${garbageText(this.incoming)}`;
       if (this.tiltT > 0) w += `　坂 ${this.tiltT.toFixed(0)}秒`;
       if (this.worst > 0.05) w += `　危険 ${(DANGER_TIME - this.worst).toFixed(1)}秒`;
     }
@@ -847,7 +874,7 @@ function resetAll() {
   for (const f of fields) f.reset();
   // おじゃまの送り先は固定（相手が脱落したら残っている方へ）
   player.target = 2; fields[1].target = 3; fields[2].target = 0; fields[3].target = 1;
-  ended = false; charging = false;
+  ended = false; charging = false; matchTime = 0; eventIdx = 0;
   $('over').style.display = 'none';
 }
 
@@ -912,6 +939,9 @@ function updateAim() {
 // ====== 自分のHUD ======
 function updateMainHud(power) {
   $('score').textContent = player.score.toLocaleString();
+  const mm = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const nx = EVENTS[eventIdx];
+  $('clock').innerHTML = `⏱ ${mm(matchTime)}` + (nx ? `<span>　次：${nx.name} まで ${mm(Math.max(0, nx.at - matchTime))}</span>` : '');
   $('maxv').textContent = '最大 ' + (player.maxValue || '-');
   $('sent').textContent = player.sent;
   $('shot').textContent = SHOTS[player.shotIdx].name;
@@ -921,7 +951,7 @@ function updateMainHud(power) {
   $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
   if (player.incoming.length && !player.over) { const wait = Math.max(0, GARBAGE_WAIT - Math.max(...player.incoming.filter(g => g.t === null).map(g => player.time - g.born), 0));
-    inc.textContent = `⚠ おじゃま ${player.incoming.map(g => g.block ? '消えない✕' : g.value).join('・')}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
+    inc.textContent = `⚠ おじゃま ${garbageText(player.incoming)}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
   const tl = $('tilt');
   if (player.tiltT > 0 && !player.over) { tl.style.opacity = 1; tl.textContent = `⚠ 床が傾いている！ あと ${player.tiltT.toFixed(0)} 秒`; } else tl.style.opacity = 0;
   const dz = $('danger');
@@ -947,7 +977,16 @@ function frame(now) {
   render(dt);
   requestAnimationFrame(frame);
 }
-function stepAll() { for (const f of fields) if (!f.over && !ended) f.step(); }
+let matchTime = 0, eventIdx = 0;
+function stepAll() {
+  if (ended) return;
+  matchTime += STEP;
+  while (eventIdx < EVENTS.length && matchTime >= EVENTS[eventIdx].at) {
+    const ev = EVENTS[eventIdx++];
+    for (const f of fields) if (!f.over) { ev.run(f); popText(f, { x: 0, y: 3, z: 0 }, ev.name + '！', '#7fd8ff', 34); }
+  }
+  for (const f of fields) if (!f.over && !ended) f.step();
+}
 function render(dt) {
   for (const f of fields) f.sync();
   for (const p of particles) {
