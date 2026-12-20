@@ -60,6 +60,25 @@
   #over table { margin: 0 auto; border-collapse: collapse; font-size: 14px; }
   #over td { padding: 3px 10px; text-align: left; }
   #over button { margin-top: 16px; font-size: 16px; padding: 8px 22px; border-radius: 8px; border: none; background: #ffcf4a; color: #222; font-weight: 800; cursor: pointer; }
+  .ic { width: 20px; height: 20px; vertical-align: -5px; margin-right: 4px; }
+  #me { left: 12px; top: 52px; display: flex; gap: 8px; align-items: center; background: rgba(20,22,28,.75); border: 1px solid #2f6fd6; border-radius: 10px; padding: 6px 12px 6px 6px; font-size: 14px; }
+  #me span { font-size: 11px; color: #7fb0ff; }
+  .icbig { width: 42px; height: 42px; }
+  #tools { position: fixed; left: 12px; top: 10px; display: flex; gap: 6px; }
+  #tools button { background: #2a2f3a; color: #dde; border: 1px solid #445; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  #tools button.off { opacity: .5; }
+  #manual { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,10,14,.82); z-index: 10; }
+  #manual .mbox { background: #1e222b; border: 1px solid #445; border-radius: 14px; padding: 22px 28px; width: min(1000px, 94vw); max-height: 92vh; overflow-y: auto; line-height: 1.5; font-size: 14px; }
+  #manual h2 { margin: 0 0 8px; color: #ffcf4a; font-size: 22px; }
+  #manual h3 { margin: 12px 0 4px; font-size: 15px; color: #7fd8ff; }
+  #manual p { margin: 0 0 6px; color: #dde; }
+  #manual .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 8px 28px; }
+  #manual table { border-collapse: collapse; font-size: 13px; }
+  #manual td { padding: 3px 8px 3px 0; vertical-align: top; color: #dde; }
+  #manual td:first-child { white-space: nowrap; font-weight: 800; color: #fff; }
+  #manual .players { display: flex; gap: 14px; flex-wrap: wrap; margin: 14px 0 4px; font-size: 13px; }
+  #manual .players div { display: flex; align-items: center; gap: 6px; }
+  #manual button { margin-top: 12px; font-size: 16px; padding: 9px 26px; border-radius: 8px; border: none; background: #ffcf4a; color: #222; font-weight: 800; cursor: pointer; font-family: inherit; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #14161c; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -81,12 +100,37 @@
   <div class="card"><div class="lbl">倍率（2048以上で獲得）</div><div id="buffs"></div></div>
   <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
 </div>
+<div id="me" class="hud"><img class="icbig" src="" id="meIcon"><div><b>あなた</b><br><span>味方チーム（青）</span></div></div>
+<div id="tools"><button id="btnManual">？ 説明書</button><button id="btnBgm">♪ BGM オン</button><button id="btnSe">🔊 効果音 オン</button></div>
 <div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> 打ち方を順に切替　<b>R</b> やり直し</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="tilt" class="hud"></div>
 <div id="powerWrap"><div id="power"></div></div>
 <div id="mainOut" class="hud">脱落…<small>味方を応援しよう</small></div>
+<div id="manual"><div class="mbox">
+  <h2>スピードこそが重要だ（おじゃま合体版）　説明書</h2>
+  <div class="cols">
+  <section><h3>目的</h3><p>2対2のチーム戦です。サイコロを撃って同じ数字同士をぶつけて合体させ、相手におじゃまを送ります。相手チームを2人とも脱落させたら勝ちです。</p>
+  <h3>操作</h3><table>
+    <tr><td>マウス</td><td>左右に狙う</td></tr>
+    <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約0.25秒でマックス）。ためなくても奥まで届く</td></tr>
+    <tr><td>A ／ S ／ D</td><td>左カーブ／ジャンプ／右カーブ。同じキーをもう一度でストレートに戻る</td></tr>
+    <tr><td>右クリック</td><td>打ち方を順番に切り替え</td></tr>
+    <tr><td>R</td><td>やり直し</td></tr></table>
+  <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になります。合体したサイコロは近くの同じ数字へ飛んでいき、続けて合体すると「連鎖」。連鎖するほど音が上がっていきます。撃つ前のサイコロにも当たり判定があります。</p>
+  <h3>脱落</h3><p>手前の赤いエリアでサイコロが3秒止まっていると脱落です。</p></section>
+  <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまを、決まった相手に送ります（半分の確率で1個、残りは2〜4個に分けて）。</p>
+  <p id="ruleText"></p>
+  <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまを送るときに自分宛てのおじゃまがあれば、先に打ち消します（相殺）。</p>
+  <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。次の10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
+  <h3>スコアの効果</h3><p>5000点ごとに、相手に黒い✕の「消えないサイコロ」。10000・20000・40000…点で、相手の床の奥側が15秒持ち上がって坂になります。</p>
+  <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：4096が2個　3分：全員×8（20発）</p>
+  <h3>終盤</h3><p>1人になると、ときどき消えないサイコロが降ってきます。1対1になると、巨大な消えないサイコロが真ん中に降ってきて、撃つサイコロもときどき消えないサイコロになります。</p></section>
+  </div>
+  <div class="players" id="manualPlayers"></div>
+  <button id="btnStart">はじめる（音が出ます）</button>
+</div></div>
 <div id="over"><div class="box"><h2 id="overTitle"></h2><table id="overTable"></table><button id="btnR">もう1回（R）</button></div></div>
 <div id="loading">読み込み中…</div>
 
@@ -282,6 +326,105 @@ function cssDie(el, spec) {
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   el.style.background = colorFor(spec.value); el.textContent = spec.value;
 }
+// ====== 音（ブラウザの中で作って鳴らす。外部ファイルなし） ======
+const Sound = (() => {
+  let ac = null, master, sfx, bgm, bgmOn = true, seOn = true, step = 0, nextT = 0;
+  const midi = m => 440 * Math.pow(2, (m - 69) / 12);
+  function init() {
+    if (ac) { ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
+    sfx = ac.createGain(); sfx.gain.value = 0.7; sfx.connect(master);
+    bgm = ac.createGain(); bgm.gain.value = 0.2; bgm.connect(master);
+    nextT = ac.currentTime + 0.1;
+    setInterval(schedule, 25);
+  }
+  function tone(freq, t, dur, type = 'sine', vol = 0.3, dest = sfx, slideTo = null) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+  }
+  let noiseBuf = null;
+  function noise(t, dur, vol, dest = sfx, hp = 2000) {
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = ac.createBufferSource(); src.buffer = noiseBuf;
+    const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+    const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(dest); src.start(t); src.stop(t + dur + 0.02);
+  }
+  const ok = () => ac && seOn;
+  // 連鎖：1つ目から順にドレミソラ…と上がっていく（パズドラのコンボ音のイメージ）
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33, 36];
+  function combo(n, big) {
+    if (!ok()) return;
+    const t = ac.currentTime, m = 72 + SCALE[Math.min(n - 1, SCALE.length - 1)];
+    tone(midi(m), t, 0.35, 'triangle', 0.3);
+    tone(midi(m + 12), t, 0.25, 'sine', 0.12);
+    if (n >= 3) tone(midi(m + 19), t + 0.04, 0.22, 'sine', 0.08);
+    if (n >= 6) noise(t, 0.25, 0.05, sfx, 8000); // キラキラ
+    if (big) tone(midi(m - 12), t, 0.5, 'square', 0.06);
+  }
+  function shot(p) { if (!ok()) return; const t = ac.currentTime; noise(t, 0.09, 0.12 + 0.15 * p, sfx, 1200); tone(260 + p * 260, t, 0.09, 'square', 0.04, sfx, 120); }
+  function thud() { if (!ok()) return; const t = ac.currentTime; tone(150, t, 0.3, 'sine', 0.4, sfx, 45); noise(t, 0.12, 0.08, sfx, 300); }
+  function erase() { if (!ok()) return; const t = ac.currentTime; tone(midi(96), t, 0.15, 'sine', 0.15); tone(midi(103), t + 0.05, 0.22, 'sine', 0.12); }
+  function buff() { if (!ok()) return; const t = ac.currentTime; [72, 76, 79, 84, 88].forEach((m, i) => tone(midi(m), t + i * 0.06, 0.3, 'square', 0.07)); }
+  function tilt() { if (!ok()) return; const t = ac.currentTime; tone(70, t, 1.0, 'sawtooth', 0.12, sfx, 40); noise(t, 0.8, 0.06, sfx, 200); }
+  function out(mine) { if (!ok()) return; const t = ac.currentTime; [67, 63, 60, 55].forEach((m, i) => tone(midi(m - (mine ? 0 : 12)), t + i * 0.12, 0.25, 'square', mine ? 0.1 : 0.05)); }
+  function win() { if (!ok()) return; const t = ac.currentTime; [72, 76, 79, 84, 79, 84, 88].forEach((m, i) => tone(midi(m), t + i * 0.11, 0.3, 'square', 0.09)); }
+  function lose() { if (!ok()) return; const t = ac.currentTime; [67, 66, 65, 64, 60].forEach((m, i) => tone(midi(m), t + i * 0.18, 0.35, 'triangle', 0.12)); }
+  // BGM：Am→F→C→G をくり返す、ベース＋アルペジオ＋ドラム
+  const PROG = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+  function schedule() {
+    const eighth = 60 / 150 / 2;
+    while (nextT < ac.currentTime + 0.12) { if (bgmOn) playStep(step, nextT); nextT += eighth; step = (step + 1) % 64; }
+  }
+  function playStep(s, t) {
+    const ch = PROG[Math.floor(s / 16) % 4], i = s % 16;
+    if (i % 4 === 0) tone(midi(ch[0] - 12), t, 0.3, 'square', 0.16, bgm);
+    if (i % 4 === 2) tone(midi(ch[0]), t, 0.12, 'square', 0.07, bgm);
+    tone(midi(ch[[0, 1, 2, 1][i % 4]] + 12 + (i >= 8 ? 12 : 0)), t, 0.12, 'triangle', 0.09, bgm);
+    if (i % 2 === 1) noise(t, 0.03, 0.06, bgm, 7000);
+    if (i % 8 === 4) noise(t, 0.1, 0.13, bgm, 1500);
+    if (i % 8 === 0) tone(150, t, 0.12, 'sine', 0.3, bgm, 50);
+  }
+  return {
+    init, combo, shot, thud, erase, buff, tilt, out, win, lose,
+    get bgmOn() { return bgmOn; }, get seOn() { return seOn; },
+    setBgm(v) { bgmOn = v; }, setSe(v) { seOn = v; },
+  };
+})();
+
+// ====== 4人のアイコン（オリジナルの絵） ======
+function iconSVG(i) {
+  const c = ['#3b82f6', '#22b8cf', '#ef4444', '#f59e0b'][i];
+  let body;
+  if (i === 0) {
+    // あなた：星の髪飾りの元気な顔
+    body = `<circle cx="32" cy="35" r="20" fill="#ffe0c2"/><path d="M12 30 Q14 12 32 12 Q50 12 52 30 Q44 22 32 24 Q20 22 12 30Z" fill="#3a2a20"/>
+      <polygon points="46,10 48.5,16 55,16 50,20 52,26 46,22 40,26 42,20 37,16 43.5,16" fill="#ffd23f" stroke="#c99a00" stroke-width="1"/>
+      <circle cx="25" cy="36" r="2.8" fill="#222"/><circle cx="39" cy="36" r="2.8" fill="#222"/><path d="M25 44 Q32 50 39 44" stroke="#222" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  } else {
+    // CPU：ロボット（目の形で見分ける）
+    const eyes = i === 1
+      ? `<circle cx="24" cy="36" r="4.5" fill="#bff6ff"/><circle cx="40" cy="36" r="4.5" fill="#bff6ff"/>`
+      : i === 2
+        ? `<path d="M18 31 L30 35 L18 39Z" fill="#ffd0d0"/><path d="M46 31 L34 35 L46 39Z" fill="#ffd0d0"/>`
+        : `<rect x="17" y="32" width="30" height="7" rx="3.5" fill="#fff3c4"/>`;
+    body = `<line x1="32" y1="8" x2="32" y2="16" stroke="#ddd" stroke-width="3"/><circle cx="32" cy="8" r="3.5" fill="${i === 2 ? '#ff7a7a' : '#fff'}"/>
+      <rect x="12" y="16" width="40" height="36" rx="10" fill="#dfe6ee"/><rect x="15" y="26" width="34" height="18" rx="6" fill="#2a3140"/>${eyes}
+      <rect x="25" y="46" width="14" height="3" rx="1.5" fill="#8a96a8"/>`;
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="31" fill="${c}"/>${body}</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
 const rand = (a, b) => a + Math.random() * (b - a);
 function randomSpec() {
   if (Math.random() < WILD_RATE) return { kind: 'wild' };
@@ -425,7 +568,7 @@ class Field {
     this.tilt = 0; this.makeFloor();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, combo: 0, comboQuiet: 0, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -492,7 +635,7 @@ class Field {
         const qq = { x: q.x, y: q.y, z: q.z };
         burst(this, qq, 0x9aa0b0, 18, 5);
         this.removeDie(d);
-        if (this.isPlayer) popText(this, qq, 'おじゃま消去！', '#7fd8ff', 22);
+        if (this.isPlayer) { popText(this, qq, 'おじゃま消去！', '#7fd8ff', 22); Sound.erase(); }
       }
     }
     // 合体ではじける：周りのサイコロを外向きに弾く
@@ -515,6 +658,7 @@ class Field {
       const to = tiltTarget(this);
       if (to) {
         to.tiltT += TILT_TIME;
+        if (to.isPlayer) Sound.tilt();
         popText(to, { x: 0, y: 2, z: 0 }, '床が傾いた！', '#ff8a7a', 32);
         if (this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2.6, z: LAUNCH_Z - 5 }, `${at}点！ ${to.name}の床を傾けた`, '#ffcf4a', 26), 500);
       }
@@ -525,7 +669,13 @@ class Field {
       if (to && this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${this.nextBlock - BLOCK_SCORE}点！ 消えないおじゃま → ${to.name}`, '#ff8a7a', 26), 300);
     }
     if (val > this.maxValue) this.maxValue = val;
-    if (this.isPlayer) popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
+    // 連鎖：続けて合体するほど音が上がる
+    this.combo++; this.comboQuiet = 0;
+    if (this.isPlayer) {
+      popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
+      Sound.combo(this.combo, val >= 1024);
+      if (this.combo >= 2) popText(this, { x: p.x, y: p.y + 2.2, z: p.z }, `${this.combo}連鎖！`, this.combo >= 5 ? '#ff7ad9' : '#ffe14a', Math.min(44, 22 + this.combo * 3));
+    }
     if (!fromGarbage && val >= GARBAGE_MIN) {
       // 合体で消えたサイコロの数字の合計（＝できた数字）を、ランダムに分けて送る（例：1024 → 512×2、512+256+256 など）
       const sentList = [], cancelList = [];
@@ -590,6 +740,7 @@ class Field {
     else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
     else vel = { x: 0, y: 0, z: -sp };
     this.createDie(shotSpec, { x, y: gy, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+    if (this.isPlayer) Sound.shot(power);
     // 撃ったら、たまっていたおじゃまが降ってくる
     let k2 = 0;
     for (const g of this.incoming) if (g.t === null) g.t = 0.35 + (k2++) * 0.3;
@@ -640,6 +791,7 @@ class Field {
     if (t.n <= 0) return;
     const k = t.n >= 3 ? 8 : t.n === 2 ? 4 : 2;
     this.buffs[k] = (this.buffs[k] || 0) + BUFF_SHOTS;
+    if (this.isPlayer) Sound.buff();
     popText(this, { x: 0, y: 2, z: LAUNCH_Z - 3 }, `倍率 ×${k} 獲得！（${BUFF_SHOTS}発）`, '#ffe14a', 30);
   }
 
@@ -691,6 +843,7 @@ class Field {
     this.createDie(spec, { x, y: 3.5, z }, { x: 0, y: 0, z: 0 },
       { garbage: true, angvel: { x: 2, y: Math.random() * 2 - 1, z: 0 } });
     this.shake = Math.max(this.shake, 0.2);
+    if (this.isPlayer) Sound.thud();
   }
 
   // ---- 1コマ進める ----
@@ -724,6 +877,7 @@ class Field {
     this.world.step(this.eq);
     this.handleCollisions();
     if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
+    this.comboQuiet += STEP; if (this.comboQuiet > 1.0) this.combo = 0;
     let k3 = 0;
     for (const g of this.incoming) {
       if (g.t === null && this.time - g.born >= GARBAGE_WAIT) g.t = 0.35 + (k3++) * 0.3;
@@ -838,7 +992,7 @@ class Field {
   }
   makeHud() {
     const el = document.createElement('div'); el.className = 'mini';
-    el.innerHTML = `<div class="mhead"><span class="mname team${this.team}">${this.team === 0 ? '味方' : '相手'}　${this.name}</span><span class="minfo"></span></div>
+    el.innerHTML = `<div class="mhead"><span class="mname team${this.team}"><img class="ic" src="${iconSVG(this.i)}">${this.team === 0 ? '味方' : '相手'}　${this.name}</span><span class="minfo"></span></div>
       <div class="mwarn"></div><div class="mtag"></div><div class="mout">脱落</div>`;
     document.body.appendChild(el);
     this.hud = { el, info: el.querySelector('.minfo'), warn: el.querySelector('.mwarn'), tag: el.querySelector('.mtag'), out: el.querySelector('.mout') };
@@ -897,6 +1051,7 @@ function eliminate(f) {
   if (f.over) return;
   f.over = true; f.incoming = [];
   popText(f, { x: 0, y: 1, z: 0 }, '脱落！', '#ff5a4a', 40);
+  Sound.out(f.isPlayer);
   const mate = fields.find(x => x.team === f.team && x !== f && !x.over);
   // 1人になってもステージは伸ばさない（代わりに消えないサイコロが降ってくる）
   for (const x of fields) if (x.target === f.i) { const es = enemiesOf(x); if (es.length) x.target = es[0].i; }
@@ -904,11 +1059,12 @@ function eliminate(f) {
   if (!alive0 || !alive1) endGame(alive0);
 }
 function endGame(win) {
+  setTimeout(() => (win ? Sound.win() : Sound.lose()), 300);
   ended = true; charging = false;
   $('overTitle').textContent = win ? '勝利！' : '敗北…';
   $('overTitle').style.color = win ? '#ffcf4a' : '#ff5a4a';
   $('overTable').innerHTML = '<tr><td></td><td>最大</td><td>送ったおじゃま</td><td>スコア</td></tr>' +
-    fields.map(f => `<tr><td><b style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.name}</b></td><td>${f.maxValue || '-'}</td><td>${f.sent}</td><td>${f.score.toLocaleString()}</td></tr>`).join('');
+    fields.map(f => `<tr><td><img class="ic" src="${iconSVG(f.i)}"> <b style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.name}</b></td><td>${f.maxValue || '-'}</td><td>${f.sent}</td><td>${f.score.toLocaleString()}</td></tr>`).join('');
   $('over').style.display = 'flex';
 }
 function resetAll() {
@@ -936,7 +1092,7 @@ canvas.addEventListener('mousemove', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
-  if (player.over || ended) return;
+  if (player.over || ended || manualOpen) return;
   if (e.button === 0) { charging = true; chargeStart = performance.now(); }
   if (e.button === 2) player.shotIdx = (player.shotIdx + 1) % SHOTS.length;
 });
@@ -1013,7 +1169,7 @@ function updateMainHud(power) {
 let acc = 0, last = performance.now(), shadowT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!ended && !window.__paused) {
+  if (!ended && !window.__paused && !manualOpen) {
     acc += dt;
     while (acc >= STEP) { stepAll(); acc -= STEP; }
   }
@@ -1058,6 +1214,18 @@ function render(dt) {
   }
 }
 
+let manualOpen = true;
+$('meIcon').src = iconSVG(0);
+$('ruleText').textContent = GARBAGE_RULE === 'erase'
+  ? 'おじゃまはほかのサイコロと合体しません。すぐ隣で「おじゃまの数字以上」の合体が起きると消えます。'
+  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。隣で合体が起きても消えません。';
+$('manualPlayers').innerHTML = fields.map(f => `<div><img class="icbig" src="${iconSVG(f.i)}"><span><b>${f.name}</b><br><span style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.team === 0 ? '味方チーム' : '相手チーム'}</span></span></div>`).join('');
+function openManual() { manualOpen = true; charging = false; $('manual').style.display = 'flex'; $('btnStart').textContent = '続ける'; }
+function closeManual() { manualOpen = false; $('manual').style.display = 'none'; Sound.init(); last = performance.now(); }
+$('btnStart').onclick = closeManual;
+$('btnManual').onclick = e => { openManual(); e.currentTarget.blur(); };
+$('btnBgm').onclick = e => { Sound.init(); Sound.setBgm(!Sound.bgmOn); e.currentTarget.textContent = Sound.bgmOn ? '♪ BGM オン' : '♪ BGM オフ'; e.currentTarget.classList.toggle('off', !Sound.bgmOn); e.currentTarget.blur(); };
+$('btnSe').onclick = e => { Sound.init(); Sound.setSe(!Sound.seOn); e.currentTarget.textContent = Sound.seOn ? '🔊 効果音 オン' : '🔊 効果音 オフ'; e.currentTarget.classList.toggle('off', !Sound.seOn); e.currentTarget.blur(); };
 addEventListener('resize', layout);
 layout();
 resetAll();
@@ -1068,6 +1236,7 @@ window.game = {
   fields, player, resetAll, stepAll, get ended() { return ended; },
   fire: (x, p, s) => player.fire(x, p, s),
   step: n => { for (let k = 0; k < n; k++) stepAll(); },
+  closeManual,
 };
 </script>
 </body>
