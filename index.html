@@ -90,7 +90,7 @@ const LAUNCH_Z = HALF_L - 1.0;     // 発射位置
 const RED_Z = HALF_L - 3.2;        // これより手前が赤エリア
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
-let SPEED_MIN = 5, SPEED_MAX = 17.5; // パワー0と最大のときの速さ
+let SPEED_MIN = 18, SPEED_MAX = 34; // ためなし＝奥に届く速さ、マックス＝ぶつける力が強い
 const SHOTS = [
   { id: 'straight', name: 'ストレート' },
   { id: 'curveR', name: 'カーブ →' },
@@ -167,7 +167,7 @@ function buildWorld() {
   world.createCollider(RAPIER.ColliderDesc.cuboid(HALF_W + 1, 0.5, HALF_L + 1).setTranslation(0, -0.5, 0).setFriction(0.55).setRestitution(0.15), fixed);
   wall(0.15, 4, HALF_L + 1, -HALF_W - 0.15, 4, 0);
   wall(0.15, 4, HALF_L + 1, HALF_W + 0.15, 4, 0);
-  wall(HALF_W + 1, 4, 0.15, 0, 4, -HALF_L - 0.15);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(HALF_W + 1, 4, 0.15).setTranslation(0, 4, -HALF_L - 0.15).setFriction(0.3).setRestitution(0.05), fixed);
   wall(HALF_W + 1, 4, 0.15, 0, 4, HALF_L + 0.15); // 手前は見えない高い壁（外に出ない）
 }
 
@@ -524,7 +524,7 @@ addEventListener('keydown', e => {
 function currentPower() {
   if (!charging) return 0;
   const t = (performance.now() - chargeStart) / 900;
-  return Math.min(1, 0.4 + t * 0.6);
+  return Math.min(1, t);
 }
 
 function fire(x, power, shotId) {
@@ -543,7 +543,7 @@ function fire(x, power, shotId) {
   queue.shift(); queue.push(randomSpec());
   let vel, angvel = { x: -8, y: 0, z: 0 };
   const sp = SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power;
-  if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(3.5 + 10 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
+  if (shotId === 'lob') { vel = { x: 0, y: 6 + 2 * power, z: -(14.5 + 10 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
   else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
   else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
   else vel = { x: 0, y: 0, z: -sp };
