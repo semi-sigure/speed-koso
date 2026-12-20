@@ -151,7 +151,9 @@ const LAUNCH_Z = NEAR_Z - 1.0;
 const RED_Z = LAUNCH_Z - 1.05 / 2 - 1.05 * 2;
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
-const GHOST_SPEED = 5; // 発射前のサイコロが左右に動く最高速度
+const GHOST_SPEED = 40;     // 発射前のサイコロが左右に動く最高速度（ほぼマウスにぴったり）
+const GHOST_PUSH_SPEED = 4; // サイコロを押しているときの速さ
+const RED_HIT_SCALE = 0.5; // 赤いエリアの中では、ぶつかって受ける力を半分にする
 const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速さ／マックス
 const CHARGE_TIME = 0.25;                       // マックスまでためる秒数
 const WILD_RATE = 0;      // レインボー（ワイルド）サイコロは出さない
@@ -789,7 +791,16 @@ class Field {
     } else {
       // マウスの位置へ、上限つきの速さで追いかける（急に動かしても周りを吹き飛ばさない）
       const x = this.ghost.body.translation().x;
-      const vx = Math.max(-GHOST_SPEED, Math.min(GHOST_SPEED, (this.aimX - x) * 14));
+      let vx = (this.aimX - x) * 30;
+      // 動く先のすぐそばにサイコロがあるときだけ、ゆっくり押す（何もなければマウスにぴったり）
+      const dir = Math.sign(vx);
+      const touching = dir !== 0 && this.dice.some(d => {
+        if (!d.alive) return false;
+        const q = d.body.translation(), reach = (s + d.size) / 2;
+        return Math.abs(q.z - LAUNCH_Z) < reach && (q.x - x) * dir > 0 && Math.abs(q.x - x) < reach + 0.35;
+      });
+      const cap = touching ? GHOST_PUSH_SPEED : GHOST_SPEED;
+      vx = Math.max(-cap, Math.min(cap, vx));
       this.ghost.body.setLinvel({ x: vx, y: 0, z: 0 }, true);
     }
   }
@@ -900,7 +911,15 @@ class Field {
       if ((d.shot === 'curveR' || d.shot === 'curveL') && d.shotT < 1.1)
         d.body.applyImpulse({ x: (d.shot === 'curveR' ? 1 : -1) * 7.5 * d.body.mass() * STEP, y: 0, z: 0 }, true);
     }
+    // 赤いエリアの中のサイコロは、ぶつかったときに速さが増える分を半分にする
+    const before = new Map();
+    for (const d of this.dice) if (d.alive && d.age > 1.0 && d.body.translation().z > RED_Z) before.set(d, d.body.linvel());
     this.world.step(this.eq);
+    for (const [d, v0] of before) {
+      if (!d.alive) continue;
+      const v1 = d.body.linvel(), dv = Math.hypot(v1.x - v0.x, v1.z - v0.z);
+      if (dv > 0.5) d.body.setLinvel({ x: v0.x + (v1.x - v0.x) * RED_HIT_SCALE, y: v0.y + (v1.y - v0.y) * RED_HIT_SCALE, z: v0.z + (v1.z - v0.z) * RED_HIT_SCALE }, true);
+    }
     this.handleCollisions();
     if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
     this.comboQuiet += STEP; if (this.comboQuiet > 1.0) this.combo = 0;
