@@ -24,8 +24,10 @@
     font-weight: 900; font-size: 17px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
   .die.small { width: 36px; height: 36px; font-size: 14px; opacity: .8; }
   #shot { font-size: 18px; font-weight: 800; color: #7fd8ff; }
-  #powerWrap { width: 100%; height: 10px; background: rgba(255,255,255,.1); border-radius: 5px; overflow: hidden; }
-  #power { height: 100%; width: 0; background: linear-gradient(90deg,#4ad,#fd4,#f54); }
+  #powerWrap { position: fixed; pointer-events: none; width: 14px; height: 90px; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.5);
+    border-radius: 8px; overflow: hidden; transform: translate(0, -100%); opacity: 0; transition: opacity .1s; }
+  #power { position: absolute; bottom: 0; left: 0; right: 0; height: 0; background: linear-gradient(0deg,#4ad,#fd4,#f54); }
+  #powerWrap.max { border-color: #fff; box-shadow: 0 0 12px #f54; }
   #incoming { top: 100px; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; }
   #danger { top: 140px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #ff4a4a; opacity: 0; }
@@ -65,9 +67,9 @@
   <div class="card"><div class="lbl">いま</div><div id="cur" class="die"></div>
     <div class="lbl" style="margin-top:6px">つぎ</div><div id="next" class="die small"></div></div>
   <div class="card"><div class="lbl">打ち方（右クリック）</div><div id="shot">ストレート</div></div>
-  <div class="card"><div class="lbl">パワー</div><div id="powerWrap"><div id="power"></div></div></div>
   <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
 </div>
+<div id="powerWrap"><div id="power"></div></div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="debug"><button id="btnG">おじゃまを受ける（テスト）</button></div>
@@ -88,7 +90,7 @@ const LAUNCH_Z = HALF_L - 1.0;     // 発射位置
 const RED_Z = HALF_L - 3.2;        // これより手前が赤エリア
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
-let SPEED_MIN = 6, SPEED_MAX = 20; // パワー0と最大のときの速さ
+let SPEED_MIN = 5, SPEED_MAX = 17.5; // パワー0と最大のときの速さ
 const SHOTS = [
   { id: 'straight', name: 'ストレート' },
   { id: 'curveR', name: 'カーブ →' },
@@ -353,13 +355,13 @@ function createDie(spec, pos, vel, opts = {}) {
   };
   d.size = specSize(d);
   const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
-    .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.2).setAngularDamping(0.35);
+    .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.15).setAngularDamping(0.3);
   if (opts.angvel) bd.setAngvel(opts.angvel);
   d.body = world.createRigidBody(bd);
   const r = d.size / 2;
   const cd = (d.kind === 'bomb' ? RAPIER.ColliderDesc.ball(r)
     : RAPIER.ColliderDesc.convexHull(hullPoints(d.size)))
-    .setDensity(d.garbage ? 3.5 : 1).setFriction(0.5).setRestitution(0.2)
+    .setDensity(d.garbage ? 2.0 : 0.5).setFriction(0.45).setRestitution(0.2)
     .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
   d.collider = world.createCollider(cd, d.body);
   handleToDie.set(d.collider.handle, d);
@@ -510,9 +512,10 @@ canvas.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', e => {
   if (e.button !== 0 || !charging) return;
+  const power = currentPower(); // charging を消す前に読む
   charging = false;
   if (over) return;
-  fire(aimX, currentPower(), SHOTS[shotIdx].id);
+  fire(aimX, power, SHOTS[shotIdx].id);
 });
 addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') reset();
@@ -540,9 +543,9 @@ function fire(x, power, shotId) {
   queue.shift(); queue.push(randomSpec());
   let vel, angvel = { x: -8, y: 0, z: 0 };
   const sp = SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power;
-  if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(4 + 11.5 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
-  else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp * 0.9 }; angvel = { x: -6, y: -6, z: 0 }; }
-  else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp * 0.9 }; angvel = { x: -6, y: 6, z: 0 }; }
+  if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(3.5 + 10 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
+  else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
+  else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
   else vel = { x: 0, y: 0, z: -sp };
   createDie(spec, { x, y: s / 2 + 0.02, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
   updateHud();
@@ -713,7 +716,13 @@ function render(dt) {
   }
   particles = particles.filter(p => p.life > 0);
   const power = currentPower();
-  $('power').style.width = (power * 100) + '%';
+  const pw = $('powerWrap');
+  if (charging && !over) {
+    const sp = worldToScreen({ x: aimX + 1.0, y: 0.3, z: LAUNCH_Z - 0.6 });
+    pw.style.left = sp.x + 'px'; pw.style.top = Math.min(sp.y, innerHeight - 8) + 'px';
+    pw.style.opacity = 1; $('power').style.height = (power * 100) + '%';
+    pw.classList.toggle('max', power >= 1);
+  } else pw.style.opacity = 0;
   updateAim(power);
   const dz = $('danger');
   if (worstDanger > 0.05 && !over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - worstDanger).toFixed(1)} 秒`; }
