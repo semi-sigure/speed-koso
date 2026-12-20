@@ -752,17 +752,60 @@ class Field {
   think() {
     this.thinkT -= STEP;
     if (this.thinkT > 0 || this.over || this.pending || !this.ghost) return;
+    if (this.weak) return this.thinkWeak();
+    this.thinkT = 0.25 + Math.random() * 0.25; // 強いCPU：撃つ間隔を短く
+    const spec = this.shownSpec(0), s = specSize(spec);
+    const live = this.dice.filter(d => d.alive && d.age > 0.5);
+    const lim = HALF_W - 0.6, clamp = x => Math.max(-lim, Math.min(lim, x));
+    const pos = d => d.body.translation();
+    // まっすぐ撃ったとき、途中に別のサイコロがあるか
+    const blocked = (tx, tz, self) => live.some(d => d !== self && Math.abs(pos(d).x - tx) < (s + d.size) / 2 - 0.05 && pos(d).z > tz + 0.3 && pos(d).z < LAUNCH_Z - 0.5);
+    // ピンチ：赤エリア近くのサイコロを一番強く押し返す（危ないものから）
+    const danger = live.filter(d => pos(d).z > RED_Z - 1.0).sort((a, b) => b.dangerT - a.dangerT || pos(b).z - pos(a).z)[0];
+    if (danger && Math.abs(pos(danger).z - LAUNCH_Z) > 1.0) { this.aimAt(clamp(pos(danger).x), 1, 'straight', 0.12); return; }
+    // 消えないサイコロ：奥の端に寄せて置く
+    if (spec.kind === 'block') { this.aimAt(Math.random() < 0.5 ? -lim : lim, 0, 'straight', 0.12); return; }
+    // 同じ数字の候補に点数をつけて、一番よいものを狙う
+    let best = null, bestScore = -1;
+    for (const d of live) {
+      if (d.kind !== 'num' || d.garbage || d.value !== spec.value) continue;
+      const q = pos(d);
+      let sc = Math.log2(d.value) * 2;
+      // 合体したあとさらに隣で合体できる（連鎖）なら高く
+      if (live.some(e => e !== d && e.kind === 'num' && !e.garbage && e.value === d.value * 2 && Math.hypot(pos(e).x - q.x, pos(e).z - q.z) < 3)) sc += 12;
+      // 消せるおじゃまが隣にあれば高く（消去ルールのとき）
+      if (GARBAGE_RULE === 'erase' && live.some(e => e.garbage && e.kind === 'num' && e.value <= d.value * 2 && Math.hypot(pos(e).x - q.x, pos(e).z - q.z) < (d.size + e.size) / 2 + 0.5)) sc += 8;
+      // 手前にあるものは早く片付けたい
+      sc += Math.max(0, q.z - this.farZ) * 0.3;
+      if (blocked(q.x, q.z, d)) sc -= 20;
+      if (sc > bestScore) { bestScore = sc; best = d; }
+    }
+    if (best && bestScore > -5) { this.aimAt(clamp(pos(best).x), 0, 'straight', 0.12); return; }
+    if (best) {
+      // まっすぐは邪魔されるので、カーブで回り込む
+      const q = pos(best);
+      this.aimAt(clamp(q.x + (q.x > 0 ? -1.6 : 1.6)), 0.2, q.x > 0 ? 'curveR' : 'curveL', 0.12); return;
+    }
+    // 合わせる相手がいない：同じ数字が少ない列（空いている列）に、奥まで置く
+    const lanes = [-lim, -lim / 2, 0, lim / 2, lim];
+    const crowd = x => live.filter(d => Math.abs(pos(d).x - x) < 1.2 && pos(d).z > this.farZ + 2).length;
+    // 次のサイコロと同じ数字の近くに置いておくと、次で合体しやすい
+    const nextV = this.shownSpec(1).value;
+    const near = live.find(d => d.kind === 'num' && !d.garbage && (d.value === spec.value * 2 || d.value === nextV));
+    const x = near && Math.random() < 0.5 ? clamp(pos(near).x + (Math.random() < 0.5 ? -0.9 : 0.9)) : lanes.reduce((a, b) => (crowd(b) < crowd(a) ? b : a));
+    this.aimAt(x, 0, 'straight', 0.12);
+  }
+  // 以前の弱いCPU（比較用）
+  thinkWeak() {
     this.thinkT = 0.6 + Math.random() * 0.7;
     const spec = this.shownSpec(0);
     const live = this.dice.filter(d => d.alive && d.age > 0.8);
     const lim = HALF_W - 0.6;
-    // ピンチ：赤エリアのサイコロを強く押し返す
     const danger = live.find(d => d.body.translation().z > RED_Z - 0.6);
     if (danger) {
       const q = danger.body.translation();
       if (Math.abs(q.z - LAUNCH_Z) > 1.2) { this.aimAt(Math.max(-lim, Math.min(lim, q.x)), 1, 'straight'); return; }
     }
-    // 同じ数字があれば狙う
     const matches = live.filter(d => d.kind === 'num' && !d.garbage && (spec.kind === 'wild' || d.value === spec.value));
     if (matches.length) {
       const t = matches[Math.floor(Math.random() * matches.length)].body.translation();
@@ -772,7 +815,7 @@ class Field {
     const x = (Math.random() * 2 - 1) * lim;
     this.aimAt(x, Math.random() * 0.4, Math.random() < 0.15 ? 'lob' : 'straight');
   }
-  aimAt(x, power, shot) { this.aimX = x; this.pending = { power, shot, t: 0.3 };
+  aimAt(x, power, shot, wait = 0.3) { this.aimX = x; this.pending = { power, shot, t: wait };
   }
 
   // ---- 表示 ----
