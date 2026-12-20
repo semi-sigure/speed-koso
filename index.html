@@ -73,15 +73,12 @@
 <div id="right" class="hud">
   <div class="card"><div class="lbl">いま</div><div id="cur" class="die"></div>
     <div class="lbl" style="margin-top:6px">つぎ</div><div id="next" class="die small"></div></div>
-  <div class="card"><div class="lbl">打ち方（右クリック）</div><div id="shot">ストレート</div></div>
-  <div class="card"><div class="lbl">狙う相手（スペース）</div><div id="target">-</div></div>
+  <div class="card"><div class="lbl">打ち方</div><div id="shot">ストレート</div></div>
+  <div class="card"><div class="lbl">おじゃまを送る相手</div><div id="target">-</div></div>
   <div class="card"><div class="lbl">倍率（2048以上で獲得）</div><div id="buffs"></div></div>
   <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
 </div>
-<div id="help" class="hud">
-  <b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>右クリック</b> 打ち方　<b>スペース</b> 狙う相手　<b>R</b> やり直し<br>
-  同じ数字をぶつけて合体／128以上で、その半分を合計にしたおじゃまを送信（ランダムに分割）／おじゃまはその数字以上の合体を隣で起こすと消える／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
-</div>
+<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> 打ち方を順に切替　<b>R</b> やり直し</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="powerWrap"><div id="power"></div></div>
@@ -104,7 +101,7 @@ const RED_Z = NEAR_Z - 2.5;
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
 const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速さ／マックス
-const CHARGE_TIME = 0.5;                       // マックスまでためる秒数
+const CHARGE_TIME = 0.25;                       // マックスまでためる秒数
 const WILD_RATE = 0.04;
 const DENSITY_SHOT = 0.8, DENSITY_REST = 0.2;  // 撃った直後は重く、場に落ちているサイコロは軽く
 const BUFF_SHOTS = 20;
@@ -113,10 +110,12 @@ const FIELD_GAP = 40;                           // 4人のフィールドを3D�
 const STEP = 1 / 60;
 const SHOTS = [
   { id: 'straight', name: 'ストレート' },
-  { id: 'curveR', name: 'カーブ →' },
-  { id: 'curveL', name: '← カーブ' },
-  { id: 'lob', name: 'ロブ（山なり）' },
+  { id: 'curveL', name: '← 左カーブ（A）' },
+  { id: 'lob', name: 'ジャンプ（S）' },
+  { id: 'curveR', name: '右カーブ →（D）' },
 ];
+const SHOT_KEYS = { a: 'curveL', s: 'lob', d: 'curveR', w: 'straight' };
+const BLOCK_SCORE = 5000; // スコアがこれを超えるごとに、消えないおじゃまを送る
 const GARBAGE_MIN = 128; // これ以上を作ると、その半分を合計としておじゃまを送る
 const GARBAGE_PIECE_MIN = 32; // 分けたときの1個の最小の数字
 // 合計を2のべき乗のかたまりにランダムに分ける（最大4個）
@@ -154,8 +153,9 @@ scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30303a, 0.9));
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
 const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
-const sizeFor = v => 0.9 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12面体の直径（8192以上が多くても場が埋まりすぎないよう、ゆるやかに大きく）
-const specSize = sp => sp.kind === 'wild' ? 0.9 : sizeFor(sp.value);
+const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12面体の直径（8192以上が多くても場が埋まりすぎないよう、ゆるやかに大きく）
+const BLOCK_SIZE = 1.5;
+const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? BLOCK_SIZE : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
 function faceTexture(key, draw) {
@@ -188,6 +188,16 @@ function numberMaterial(v, garbage) {
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
   matCache.set(key, m); return m;
+}
+function blockMaterial() {
+  if (matCache.has('block')) return matCache.get('block');
+  const tex = faceTexture('block', g => {
+    g.fillStyle = '#1b1b20'; g.fillRect(0, 0, 256, 256);
+    pent(g, 0.82); g.strokeStyle = '#ff5a4a'; g.lineWidth = 10; g.stroke();
+    g.font = '900 110px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ff5a4a'; g.fillText('✕', 128, 136);
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.7 });
+  matCache.set('block', m); return m;
 }
 function wildMaterial() {
   if (matCache.has('wild')) return matCache.get('wild');
@@ -352,7 +362,7 @@ class Field {
     this.backCol = null; this.makeBackWall();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -374,9 +384,9 @@ class Field {
       .setDensity(opts.shot ? DENSITY_SHOT : DENSITY_REST).setFriction(0.45).setRestitution(0.2)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), d.body);
     this.h2d.set(d.collider.handle, d);
-    d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
+    d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'wild' ? wildMaterial() : d.kind === 'block' ? blockMaterial() : numberMaterial(d.value, d.garbage));
     d.mesh.castShadow = true; d.mesh.receiveShadow = true; this.group.add(d.mesh);
-    d.label = new THREE.Sprite(labelMaterial(d.kind === 'wild' ? '★' : String(d.value), d.garbage));
+    d.label = new THREE.Sprite(labelMaterial(d.kind === 'wild' ? '★' : d.kind === 'block' ? '✕' : String(d.value), d.garbage));
     const lw = 0.55 + d.size * 0.55; d.label.scale.set(lw, lw / 2, 1); d.label.renderOrder = 10; this.group.add(d.label);
     this.dice.push(d);
     return d;
@@ -412,7 +422,7 @@ class Field {
     nd.age = 1.5;
     // 隣のおじゃまを消す：合体した数字がおじゃまの数字以上なら
     for (const d of this.dice) {
-      if (!d.alive || !d.garbage || val < d.value) continue;
+      if (!d.alive || !d.garbage || d.kind === 'block' || val < d.value) continue;
       const q = d.body.translation();
       const near = [pa, pb, p].some(c => Math.hypot(q.x - c.x, q.z - c.z) < (s + d.size) / 2 + 0.45);
       if (near) {
@@ -436,6 +446,11 @@ class Field {
     this.turn.quiet = 0;
     burst(this, p, colorFor(val), 10 + Math.min(20, Math.log2(val) * 2), 4);
     this.score += val;
+    while (this.score >= this.nextBlock) {
+      this.nextBlock += BLOCK_SCORE;
+      const to = sendGarbage(this, 0, true);
+      if (to && this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${this.nextBlock - BLOCK_SCORE}点！ 消えないおじゃま → ${to.name}`, '#ff8a7a', 26), 300);
+    }
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
     if (!fromGarbage && val >= GARBAGE_MIN) {
@@ -444,9 +459,11 @@ class Field {
       let to = null;
       for (const gv of splitGarbage(val / 2)) {
         // 相殺：自分に向かっているおじゃまがあれば、送る代わりに一番大きいものを1個消す
-        if (this.incoming.length) {
-          let bi = 0; this.incoming.forEach((g, i) => { if (g.value > this.incoming[bi].value) bi = i; });
-          cancelList.push(this.incoming.splice(bi, 1)[0].value);
+        const canCancel = this.incoming.filter(g => !g.block);
+        if (canCancel.length) {
+          const big = canCancel.reduce((a, b) => (b.value > a.value ? b : a));
+          this.incoming.splice(this.incoming.indexOf(big), 1);
+          cancelList.push(big.value);
         } else {
           this.sent++; sentList.push(gv);
           to = sendGarbage(this, gv) || to;
@@ -545,12 +562,17 @@ class Field {
   }
 
   // ---- おじゃま ----
-  receive(v) { this.incoming.push({ t: null, born: this.time, value: v }); } // 撃つか、10秒たつと降ってくる
-  dropGarbage(v) {
-    const s = sizeFor(v);
+  receive(v, block = false) { this.incoming.push({ t: null, born: this.time, value: v, block }); } // 撃つか、10秒たつと降ってくる
+  dropGarbage(g) {
+    const spec = g.block ? { kind: 'block' } : { kind: 'num', value: g.value };
+    const s = specSize(spec);
     const x = (Math.random() * 2 - 1) * (HALF_W - s / 2 - 0.1);
-    this.createDie({ kind: 'num', value: v }, { x, y: 3.5, z: this.farZ + s / 2 + 0.3 }, { x: 0, y: 0, z: 4 + Math.random() * 3 },
-      { garbage: true, angvel: { x: 3, y: Math.random() * 2 - 1, z: 0 } });
+    // 大きい数字ほど奥、小さいほど手前に落ちる（32で手前、4096以上で一番奥）。消えないおじゃまは奥
+    const t = g.block ? 1 : Math.max(0, Math.min(1, (Math.log2(g.value) - 5) / 7));
+    const nearZ = RED_Z - 2.5, farZ = this.farZ + s / 2 + 0.4;
+    const z = nearZ + (farZ - nearZ) * t;
+    this.createDie(spec, { x, y: 3.5, z }, { x: 0, y: 0, z: 0 },
+      { garbage: true, angvel: { x: 2, y: Math.random() * 2 - 1, z: 0 } });
     this.shake = Math.max(this.shake, 0.2);
   }
 
@@ -574,7 +596,7 @@ class Field {
       if (g.t !== null) g.t -= STEP;
     }
     const ready = this.incoming.filter(g => g.t !== null && g.t <= 0);
-    if (ready.length) { this.incoming = this.incoming.filter(g => !ready.includes(g)); ready.forEach(g => this.dropGarbage(g.value)); }
+    if (ready.length) { this.incoming = this.incoming.filter(g => !ready.includes(g)); ready.forEach(g => this.dropGarbage(g)); }
     let worst = 0;
     for (const d of this.dice) {
       if (!d.alive) continue;
@@ -597,12 +619,6 @@ class Field {
     this.thinkT -= STEP;
     if (this.thinkT > 0 || this.over || this.pending || !this.ghost) return;
     this.thinkT = 0.6 + Math.random() * 0.7;
-    // 狙う相手：ピンチの方を狙いやすい
-    const es = enemiesOf(this);
-    if (es.length) {
-      const weak = es.reduce((a, b) => (b.worst + b.dice.length * 0.05 > a.worst + a.dice.length * 0.05 ? b : a));
-      if (!fields[this.target] || fields[this.target].over || Math.random() < 0.3) this.target = (Math.random() < 0.6 ? weak : es[Math.floor(Math.random() * es.length)]).i;
-    }
     const spec = this.shownSpec(0);
     const live = this.dice.filter(d => d.alive && d.age > 0.8);
     const lim = HALF_W - 0.6;
@@ -613,7 +629,7 @@ class Field {
       if (Math.abs(q.z - LAUNCH_Z) > 1.2) { this.aimAt(Math.max(-lim, Math.min(lim, q.x)), 1, 'straight'); return; }
     }
     // 同じ数字があれば狙う
-    const matches = live.filter(d => d.kind === 'num' && (spec.kind === 'wild' || d.value === spec.value));
+    const matches = live.filter(d => d.kind === 'num' && !d.garbage && (spec.kind === 'wild' || d.value === spec.value));
     if (matches.length) {
       const t = matches[Math.floor(Math.random() * matches.length)].body.translation();
       const x = Math.max(-lim, Math.min(lim, t.x + (Math.random() - 0.5) * 0.5));
@@ -658,7 +674,7 @@ class Field {
     this.hud.info.textContent = `${m > 1 ? '倍率×' + m + '　' : ''}最大 ${this.maxValue || '-'}　送った ${this.sent}`;
     let w = '';
     if (!this.over) {
-      if (this.incoming.length) w = `⚠ おじゃま ${this.incoming.map(g => g.value).join('・')}`;
+      if (this.incoming.length) w = `⚠ おじゃま ${this.incoming.map(g => g.block ? '✕' : g.value).join('・')}`;
       if (this.worst > 0.05) w += `　危険 ${(DANGER_TIME - this.worst).toFixed(1)}秒`;
     }
     this.hud.warn.textContent = w;
@@ -680,14 +696,14 @@ const player = fields[0];
 let ended = false;
 
 function enemiesOf(f) { return fields.filter(x => x.team !== f.team && !x.over); }
-function sendGarbage(from, v) {
+function sendGarbage(from, v, block = false) {
   let t = fields[from.target];
   if (!t || t.over || t.team === from.team) {
     const es = enemiesOf(from);
     if (!es.length) return null;
     t = es[0]; from.target = t.i;
   }
-  t.receive(v);
+  t.receive(v, block);
   return t;
 }
 function eliminate(f) {
@@ -696,7 +712,7 @@ function eliminate(f) {
   popText(f, { x: 0, y: 1, z: 0 }, '脱落！', '#ff5a4a', 40);
   const mate = fields.find(x => x.team === f.team && x !== f && !x.over);
   if (mate && !mate.extended) mate.extend();
-  if (player.target === f.i) { const es = enemiesOf(player); if (es.length) player.target = es[0].i; }
+  for (const x of fields) if (x.target === f.i) { const es = enemiesOf(x); if (es.length) x.target = es[0].i; }
   const alive0 = fields.some(x => x.team === 0 && !x.over), alive1 = fields.some(x => x.team === 1 && !x.over);
   if (!alive0 || !alive1) endGame(alive0);
 }
@@ -712,7 +728,8 @@ function resetAll() {
   for (const p of particles) p.f.group.remove(p.m);
   particles = [];
   for (const f of fields) f.reset();
-  player.target = 2; fields[1].target = 2; fields[2].target = 0; fields[3].target = 1;
+  // おじゃまの送り先は固定（相手が脱落したら残っている方へ）
+  player.target = 2; fields[1].target = 3; fields[2].target = 0; fields[3].target = 1;
   ended = false; charging = false;
   $('over').style.display = 'none';
 }
@@ -745,10 +762,11 @@ addEventListener('mouseup', e => {
 });
 addEventListener('keydown', e => {
   if (e.key === 'r' || e.key === 'R') resetAll();
-  if (e.code === 'Space') {
-    e.preventDefault();
-    const es = enemiesOf(player);
-    if (es.length) { const k = es.findIndex(x => x.i === player.target); player.target = es[(k + 1) % es.length].i; }
+  const id = SHOT_KEYS[e.key.toLowerCase()];
+  if (id && !player.over && !ended) {
+    const idx = SHOTS.findIndex(x => x.id === id);
+    // 同じキーをもう一度押すとストレートに戻る
+    player.shotIdx = player.shotIdx === idx ? 0 : idx;
   }
 });
 function currentPower() { return charging ? Math.min(1, (performance.now() - chargeStart) / 1000 / CHARGE_TIME) : 0; }
@@ -786,7 +804,7 @@ function updateMainHud(power) {
   $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
   if (player.incoming.length && !player.over) { const wait = Math.max(0, GARBAGE_WAIT - Math.max(...player.incoming.filter(g => g.t === null).map(g => player.time - g.born), 0));
-    inc.textContent = `⚠ おじゃま ${player.incoming.map(g => g.value).join('・')}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
+    inc.textContent = `⚠ おじゃま ${player.incoming.map(g => g.block ? '消えない✕' : g.value).join('・')}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
   const dz = $('danger');
   if (player.worst > 0.05 && !player.over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - player.worst).toFixed(1)} 秒`; } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
