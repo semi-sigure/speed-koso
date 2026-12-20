@@ -30,6 +30,7 @@
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; }
   #danger { top: 140px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #ff4a4a; opacity: 0; }
   #debug { position: fixed; bottom: 14px; right: 16px; display: flex; gap: 6px; }
+  #debug button.on { background: #ffcf4a; color: #222; border-color: #ffcf4a; font-weight: 800; }
   #debug button { pointer-events: auto; background: #2a2f3a; color: #dde; border: 1px solid #445; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
   .pop { position: fixed; pointer-events: none; font-weight: 900; transform: translate(-50%,-50%); white-space: nowrap;
     text-shadow: 0 2px 4px rgba(0,0,0,.7); animation: pop 0.9s ease-out forwards; }
@@ -69,7 +70,7 @@
 </div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
-<div id="debug"><button id="btnG">おじゃまを受ける（テスト）</button></div>
+<div id="debug"><span style="font-size:12px;color:#99a;align-self:center">形：</span><button data-shape="6">6面</button><button data-shape="8">8面</button><button data-shape="12">12面</button><button id="btnG">おじゃまを受ける（テスト）</button></div>
 <div id="over"><div class="box"><h2>ゲームオーバー</h2><div id="overTxt"></div><button id="btnR">もう1回（R）</button></div></div>
 <div id="loading">読み込み中…</div>
 
@@ -171,6 +172,7 @@ function buildWorld() {
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
 const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
+let SHAPE = 12; // 6 / 8 / 12 面
 const sizeFor = v => 1.0 * Math.min(2.5, 1 + (Math.log2(v) - 1) * 0.15); // 8面体の直径
 const specSize = sp => sp.kind === 'bomb' ? 0.8 : sp.kind === 'wild' ? 1.0 : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map();
@@ -183,6 +185,12 @@ function faceTexture(key, draw) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   texCache.set(key, t); return t;
 }
+// 12面体の面（五角形、UVの中心 128,128・半径 115）
+function pent(g, k) {
+  g.beginPath();
+  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 2 / 5; const x = 128 + Math.cos(a) * 115 * k, y = 128 + Math.sin(a) * 115 * k; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.closePath();
+}
 // 面の三角形（UVと同じ形）を中心から k 倍で描く
 function tri(g, k) {
   const P = [[128, 13], [8, 225], [248, 225]], cx = 128, cy = 154;
@@ -191,31 +199,40 @@ function tri(g, k) {
   g.closePath();
 }
 function numberMaterial(v, garbage) {
-  const key = v + (garbage ? 'g' : '');
+  const key = v + (garbage ? 'g' : '') + '_' + SHAPE;
   if (matCache.has(key)) return matCache.get(key);
+  const cy = SHAPE === 8 ? 165 : 132;
   const tex = faceTexture(key, g => {
     g.fillStyle = garbage ? '#3a3a42' : colorFor(v); g.fillRect(0, 0, 256, 256);
-    tri(g, 0.8); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
-    if (garbage) { tri(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
-    const s = String(v); const fs = s.length <= 2 ? 84 : s.length === 3 ? 62 : 48;
+    if (SHAPE === 8) { tri(g, 0.8); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill(); }
+    else if (SHAPE === 12) { pent(g, 0.78); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill(); }
+    else { g.fillStyle = 'rgba(255,255,255,0.13)'; g.beginPath(); g.roundRect(18, 18, 220, 220, 28); g.fill(); }
+    if (garbage) {
+      g.strokeStyle = '#ff5a4a'; g.lineWidth = 12;
+      if (SHAPE === 8) tri(g, 0.9); else if (SHAPE === 12) pent(g, 0.9); else { g.beginPath(); g.roundRect(10, 10, 236, 236, 28); }
+      g.stroke();
+    }
+    const s = String(v);
+    const fs = SHAPE === 6 ? (s.length <= 2 ? 120 : s.length === 3 ? 92 : 70) : (s.length <= 2 ? 84 : s.length === 3 ? 62 : 48);
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 130, 168);
-    g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 165);
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 130, cy + 3);
+    g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, cy);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
   matCache.set(key, m); return m;
 }
 function wildMaterial() {
-  if (matCache.has('wild')) return matCache.get('wild');
-  const tex = faceTexture('wild', g => {
+  const key = 'wild_' + SHAPE, cy = SHAPE === 8 ? 165 : 132;
+  if (matCache.has(key)) return matCache.get(key);
+  const tex = faceTexture(key, g => {
     const gr = g.createLinearGradient(0, 0, 256, 256);
     ['#ff4d4d', '#ffb84d', '#fff04d', '#5dff6a', '#4dd2ff', '#7a5dff', '#ff5dd8'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     g.font = '900 96px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillText('★', 131, 168); g.fillStyle = '#fff'; g.fillText('★', 128, 165);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillText('★', 131, cy + 3); g.fillStyle = '#fff'; g.fillText('★', 128, cy);
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.2, emissive: 0x222222 });
-  matCache.set('wild', m); return m;
+  matCache.set(key, m); return m;
 }
 // 常にカメラを向く数字ラベル
 const labelCache = new Map();
@@ -241,6 +258,38 @@ function makeLabel(d) {
 const bombMat = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.35, metalness: 0.4 });
 const fuseMat = new THREE.MeshBasicMaterial({ color: 0xffaa33 });
 // 8面体：各面に三角形のUVを貼って、全部の面に数字が出るようにする
+// 12面体：五角形ごとに面の中心から放射状にUVを貼る
+function dodecaGeo(s) {
+  const base = new THREE.DodecahedronGeometry(s / 2, 0);
+  const P = base.getAttribute('position'), uv = new Float32Array(P.count * 2);
+  const v = i => new THREE.Vector3().fromBufferAttribute(P, i);
+  for (let f = 0; f < P.count; f += 9) {
+    // 五角形の頂点（扇の順番）: 0,1,2,5,8
+    const ids = [f, f + 1, f + 2, f + 5, f + 8];
+    const c = new THREE.Vector3(); ids.forEach(i => c.add(v(i))); c.multiplyScalar(1 / 5);
+    const n = c.clone().normalize();
+    const u = v(f).sub(c).normalize(), w = new THREE.Vector3().crossVectors(n, u);
+    const R = v(f).sub(c).length();
+    for (let i = f; i < f + 9; i++) {
+      const d = v(i).sub(c);
+      // 最初の頂点が五角形の上（-90°）に来るように回す
+      const x = -d.dot(w) / R, y = d.dot(u) / R;
+      uv[i * 2] = 0.5 + x * 0.45; uv[i * 2 + 1] = 0.5 + y * 0.45;
+    }
+  }
+  base.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return base;
+}
+function shapeGeo(s) {
+  const k = SHAPE + '_' + s.toFixed(3);
+  if (geoCache.has(k)) return geoCache.get(k);
+  const g = SHAPE === 12 ? dodecaGeo(s) : SHAPE === 6 ? new THREE.BoxGeometry(s * 0.75, s * 0.75, s * 0.75) : octaGeo(s);
+  geoCache.set(k, g); return g;
+}
+function hullPoints(s) {
+  const P = shapeGeo(s).getAttribute('position');
+  return new Float32Array(P.array);
+}
 function octaGeo(s) {
   const k = s.toFixed(3);
   if (geoCache.has(k)) return geoCache.get(k);
@@ -270,7 +319,7 @@ function makeMesh(d) {
     const fuse = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), fuseMat);
     fuse.position.y = d.size / 2 + 0.05; mesh.add(fuse); d.fuseMesh = fuse;
   } else {
-    mesh = new THREE.Mesh(octaGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
+    mesh = new THREE.Mesh(shapeGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
     mesh.castShadow = true; mesh.receiveShadow = true;
   }
   return mesh;
@@ -308,7 +357,7 @@ function createDie(spec, pos, vel, opts = {}) {
   d.body = world.createRigidBody(bd);
   const r = d.size / 2;
   const cd = (d.kind === 'bomb' ? RAPIER.ColliderDesc.ball(r)
-    : RAPIER.ColliderDesc.convexHull(new Float32Array([r,0,0, -r,0,0, 0,r,0, 0,-r,0, 0,0,r, 0,0,-r])))
+    : RAPIER.ColliderDesc.convexHull(hullPoints(d.size)))
     .setDensity(d.garbage ? 3.5 : 1).setFriction(0.5).setRestitution(0.2)
     .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
   d.collider = world.createCollider(cd, d.body);
@@ -556,7 +605,7 @@ function updateAim(power) {
   aimLine.computeLineDistances(); aimGroup.add(aimLine);
   // 発射前のサイコロ
   const spec = queue[0];
-  const key = spec.kind + (spec.value || '');
+  const key = spec.kind + (spec.value || '') + '_' + SHAPE;
   if (key !== ghostKey) {
     if (ghost) scene.remove(ghost);
     ghost = makeMesh({ kind: spec.kind, value: spec.value, size: specSize(spec) });
@@ -588,6 +637,9 @@ function gameOver() {
 }
 $('btnR').onclick = reset;
 $('btnG').onclick = () => receiveGarbage(1);
+function markShape() { document.querySelectorAll('[data-shape]').forEach(b => b.classList.toggle('on', +b.dataset.shape === SHAPE)); }
+document.querySelectorAll('[data-shape]').forEach(b => b.onclick = () => { SHAPE = +b.dataset.shape; markShape(); reset(); b.blur(); });
+markShape();
 
 // ====== メインループ ======
 const STEP = 1 / 60;
