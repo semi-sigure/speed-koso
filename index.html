@@ -80,7 +80,7 @@
 </div>
 <div id="help" class="hud">
   <b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>右クリック</b> 打ち方　<b>スペース</b> 狙う相手　<b>R</b> やり直し<br>
-  同じ数字をぶつけて合体／128以上でその半分の数字のおじゃまを送信／おじゃまはその数字以上の合体を隣で起こすと消える／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
+  同じ数字をぶつけて合体／128以上で、その半分を合計にしたおじゃまを送信（ランダムに分割）／おじゃまはその数字以上の合体を隣で起こすと消える／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
 </div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
@@ -117,7 +117,26 @@ const SHOTS = [
   { id: 'curveL', name: '← カーブ' },
   { id: 'lob', name: 'ロブ（山なり）' },
 ];
-const GARBAGE_MIN = 128; // これ以上を作ると、その半分の数字のおじゃまを1個送る
+const GARBAGE_MIN = 128; // これ以上を作ると、その半分を合計としておじゃまを送る
+const GARBAGE_PIECE_MIN = 32; // 分けたときの1個の最小の数字
+// 合計を2のべき乗のかたまりにランダムに分ける（最大4個）
+function splitGarbage(total) {
+  const pieces = [total];
+  const maxSplits = Math.min(3, Math.max(0, Math.log2(total / GARBAGE_PIECE_MIN)));
+  const splits = Math.floor(Math.random() * (maxSplits + 1));
+  for (let k = 0; k < splits; k++) {
+    const idx = pieces.map((v, i) => [v, i]).filter(([v]) => v / 2 >= GARBAGE_PIECE_MIN);
+    if (!idx.length) break;
+    const [v, i] = idx[Math.floor(Math.random() * idx.length)];
+    pieces.splice(i, 1, v / 2, v / 2);
+  }
+  return pieces.sort((a, b) => b - a);
+}
+// [512,256,256] → "512・256×2"
+function fmtList(list) {
+  const m = new Map(); list.forEach(v => m.set(v, (m.get(v) || 0) + 1));
+  return [...m].sort((a, b) => b[0] - a[0]).map(([v, n]) => n > 1 ? `${v}×${n}` : `${v}`).join('・');
+}
 
 // ====== 描画の土台 ======
 const canvas = document.getElementById('c');
@@ -420,17 +439,21 @@ class Field {
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
     if (!fromGarbage && val >= GARBAGE_MIN) {
-      const gv = val / 2;
-      // 相殺：自分に向かっているおじゃまがあれば、送る代わりに一番大きいものを1個消す
-      if (this.incoming.length) {
-        let bi = 0; this.incoming.forEach((g, i) => { if (g.value > this.incoming[bi].value) bi = i; });
-        const c = this.incoming.splice(bi, 1)[0];
-        if (this.isPlayer) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺（${c.value}）`, '#7fd8ff', 22);
-      } else {
-        this.sent++;
-        const to = sendGarbage(this, gv);
-        if (to && this.isPlayer) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${gv} → ${to.name}`, '#ffcf4a', 24), 150);
+      // 作った数字の半分を合計として、ランダムに分けて送る（例：1024 → 512×2、512+256+256 など）
+      const sentList = [], cancelList = [];
+      let to = null;
+      for (const gv of splitGarbage(val / 2)) {
+        // 相殺：自分に向かっているおじゃまがあれば、送る代わりに一番大きいものを1個消す
+        if (this.incoming.length) {
+          let bi = 0; this.incoming.forEach((g, i) => { if (g.value > this.incoming[bi].value) bi = i; });
+          cancelList.push(this.incoming.splice(bi, 1)[0].value);
+        } else {
+          this.sent++; sentList.push(gv);
+          to = sendGarbage(this, gv) || to;
+        }
       }
+      if (this.isPlayer && cancelList.length) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺（${fmtList(cancelList)}）`, '#7fd8ff', 22);
+      if (this.isPlayer && to && sentList.length) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${fmtList(sentList)} → ${to.name}`, '#ffcf4a', 24), 150);
     }
   }
   handleCollisions() {
