@@ -147,7 +147,8 @@ document.getElementById('loading').remove();
 const W = 7, HALF_W = W / 2;
 const NEAR_Z = 6, BASE_L = 14.5, EXTEND = 3.5, TUNED_L = 12; // TUNED_L: 速さを合わせた長さ  // 手前の壁の位置、最初のステージの長さ、脱落で伸びる長さ
 const LAUNCH_Z = NEAR_Z - 1.0;
-const RED_Z = NEAR_Z - 2.5;
+// 赤いライン：発射するサイコロ（2の大きさ）の前の端から、サイコロ1.5個分あける
+const RED_Z = LAUNCH_Z - 1.05 / 2 - 1.05 * 1.5;
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
 const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速さ／マックス
