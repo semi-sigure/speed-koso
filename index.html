@@ -27,7 +27,7 @@
   .buffT { font-size: 13px; font-weight: 800; color: #fff; margin-top: 2px; }
   .buffN { font-size: 13px; color: #778; }
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
-  #help { left: 12px; bottom: 10px; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
+  #help { left: 12px; bottom: 10px; max-width: 62vw; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
   #help b { color: #fff; }
   #incoming { top: 96px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; white-space: nowrap; }
@@ -80,7 +80,7 @@
 </div>
 <div id="help" class="hud">
   <b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>右クリック</b> 打ち方　<b>スペース</b> 狙う相手　<b>R</b> やり直し<br>
-  同じ数字をぶつけて合体／128以上でおじゃま送信／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
+  同じ数字をぶつけて合体／128以上でおじゃま送信／おじゃまはその数字以上の合体を隣で起こすと消える／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
 </div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
@@ -97,8 +97,8 @@ await RAPIER.init();
 document.getElementById('loading').remove();
 
 // ====== 定数 ======
-const W = 8.5, HALF_W = W / 2;
-const NEAR_Z = 6, BASE_L = 12, EXTEND = 3.5;  // 手前の壁の位置、最初のステージの長さ、脱落で伸びる長さ
+const W = 7, HALF_W = W / 2;
+const NEAR_Z = 6, BASE_L = 14.5, EXTEND = 3.5, TUNED_L = 12; // TUNED_L: 速さを合わせた長さ  // 手前の壁の位置、最初のステージの長さ、脱落で伸びる長さ
 const LAUNCH_Z = NEAR_Z - 1.0;
 const RED_Z = NEAR_Z - 2.5;
 const DANGER_TIME = 3.0;
@@ -107,7 +107,8 @@ const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速
 const CHARGE_TIME = 0.5;                       // マックスまでためる秒数
 const WILD_RATE = 0.04;
 const DENSITY_SHOT = 0.8, DENSITY_REST = 0.2;  // 撃った直後は重く、場に落ちているサイコロは軽く
-const BUFF_SHOTS = 20;                          // 倍率が続く発数
+const BUFF_SHOTS = 20;
+const GARBAGE_WAIT = 10;                        // 撃たなくてもこの秒数でおじゃまが降る                          // 倍率が続く発数
 const FIELD_GAP = 40;                           // 4人のフィールドを3D空間で離して置く間隔
 const STEP = 1 / 60;
 const SHOTS = [
@@ -305,8 +306,8 @@ class Field {
     add(new THREE.BoxGeometry(W + 0.6, 1.6, 0.3), wallMat, 0, 0.8, farZ - 0.15);
     add(new THREE.BoxGeometry(W + 0.6, 0.5, 0.3), wallMat, 0, 0.25, NEAR_Z + 0.15);
     this.group.add(g); this.staticGroup = g;
-    const ex = L - BASE_L;
-    this.camBase = new THREE.Vector3(this.ox, 11.5 + ex * 0.55, NEAR_Z + 6.2 + ex * 0.3);
+    const ex = L - TUNED_L;
+    this.camBase = new THREE.Vector3(this.ox, 10.5 + ex * 0.55, NEAR_Z + 5.5 + ex * 0.3);
     this.camLook = new THREE.Vector3(this.ox, 0, cz - 0.3);
     this.light.position.set(this.ox - 5, 14, cz + 6); this.light.target.position.set(this.ox, 0, cz);
     renderer.shadowMap.needsUpdate = true;
@@ -390,6 +391,18 @@ class Field {
     const nd = this.createDie({ kind: 'num', value: val }, p, { x: vx, y: 3.5, z: vz },
       { angvel: { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: Math.random() * 4 - 2 } });
     nd.age = 1.5;
+    // 隣のおじゃまを消す：合体した数字がおじゃまの数字以上なら
+    for (const d of this.dice) {
+      if (!d.alive || !d.garbage || val < d.value) continue;
+      const q = d.body.translation();
+      const near = [pa, pb, p].some(c => Math.hypot(q.x - c.x, q.z - c.z) < (s + d.size) / 2 + 0.45);
+      if (near) {
+        const qq = { x: q.x, y: q.y, z: q.z };
+        burst(this, qq, 0x9aa0b0, 18, 5);
+        this.removeDie(d);
+        if (this.isPlayer) popText(this, qq, 'おじゃま消去！', '#7fd8ff', 22);
+      }
+    }
     // 合体ではじける：周りのサイコロを外向きに弾く
     const R = 1.2 + s;
     for (const d of this.dice) {
@@ -424,7 +437,7 @@ class Field {
     for (const [h1, h2] of pairs) {
       const a = this.h2d.get(h1), b = this.h2d.get(h2);
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
-      if (a.garbage && b.garbage) continue; // おじゃま同士は合体しない
+      if (a.garbage || b.garbage) continue; // おじゃまは合体しない（隣で合体すると消える）
       if (!(a.kind === 'wild' || b.kind === 'wild' || a.value === b.value)) continue;
       used.add(a); used.add(b);
       this.mergePair(a, b);
@@ -444,10 +457,10 @@ class Field {
     for (const k in this.buffs) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
     this.queue.shift(); this.queue.push(randomSpec());
     const shotSpec = spec.kind === 'num' ? { kind: 'num', value: spec.value * mult } : spec;
-    const k = Math.sqrt(this.L / BASE_L); // ステージが伸びても奥まで届くように
+    const k = Math.sqrt(this.L / TUNED_L); // ステージが伸びても奥まで届くように
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
     let vel, angvel = { x: -8, y: 0, z: 0 };
-    if (shotId === 'lob') { vel = { x: 0, y: 5 + 2 * power, z: -(11 + 8 * power) * k }; angvel = { x: -4, y: 0, z: 0 }; }
+    if (shotId === 'lob') { vel = { x: 0, y: 5 + 2 * power, z: -(13.5 + 7 * power) * k }; angvel = { x: -4, y: 0, z: 0 }; }
     else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
     else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
     else vel = { x: 0, y: 0, z: -sp };
@@ -506,7 +519,7 @@ class Field {
   }
 
   // ---- おじゃま ----
-  receive(n) { for (let k = 0; k < n; k++) this.incoming.push({ t: null }); } // 撃つまで降ってこない
+  receive(n) { for (let k = 0; k < n; k++) this.incoming.push({ t: null, born: this.time }); } // 撃つか、10秒たつと降ってくる
   dropGarbage() {
     const onField = new Set(this.dice.filter(d => d.alive && d.kind === 'num').map(d => d.value));
     // おじゃま同士の合体で送り返しが増え続けないよう、32と64だけにする
@@ -533,7 +546,11 @@ class Field {
     this.world.step(this.eq);
     this.handleCollisions();
     if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
-    for (const g of this.incoming) if (g.t !== null) g.t -= STEP;
+    let k3 = 0;
+    for (const g of this.incoming) {
+      if (g.t === null && this.time - g.born >= GARBAGE_WAIT) g.t = 0.35 + (k3++) * 0.3;
+      if (g.t !== null) g.t -= STEP;
+    }
     const ready = this.incoming.filter(g => g.t !== null && g.t <= 0);
     if (ready.length) { this.incoming = this.incoming.filter(g => !ready.includes(g)); ready.forEach(() => this.dropGarbage()); }
     let worst = 0;
@@ -746,7 +763,8 @@ function updateMainHud(power) {
   const bl = Object.keys(player.buffs).sort((a, b) => a - b);
   $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
-  if (player.incoming.length && !player.over) { inc.textContent = `⚠ おじゃま ×${player.incoming.length}（撃つと降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
+  if (player.incoming.length && !player.over) { const wait = Math.max(0, GARBAGE_WAIT - Math.max(...player.incoming.filter(g => g.t === null).map(g => player.time - g.born), 0));
+    inc.textContent = `⚠ おじゃま ×${player.incoming.length}（撃つか ${wait.toFixed(0)}秒で降ってくる）`; inc.style.opacity = 1; } else inc.style.opacity = 0;
   const dz = $('danger');
   if (player.worst > 0.05 && !player.over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - player.worst).toFixed(1)} 秒`; } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
