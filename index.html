@@ -34,7 +34,9 @@
   #incoming { top: 116px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; white-space: nowrap; }
   #tilt { top: 180px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ffb84a; opacity: 0; white-space: nowrap; }
-  #danger { top: 148px; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #ff4a4a; opacity: 0; white-space: nowrap; }
+  #danger { transform: translate(-50%, -100%); font-size: 30px; font-weight: 900; color: #ff4a4a; opacity: 0; white-space: nowrap; text-align: center;
+    text-shadow: 0 0 12px rgba(255,40,40,.7), 0 2px 4px #000; line-height: 1.1; }
+  #danger small { display: block; font-size: 14px; color: #ffd0d0; }
   #powerWrap { position: fixed; pointer-events: none; width: 14px; height: 90px; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.5);
     border-radius: 8px; overflow: hidden; transform: translate(0, -100%); opacity: 0; transition: opacity .1s; }
   #power { position: absolute; bottom: 0; left: 0; right: 0; height: 0; background: linear-gradient(0deg,#4ad,#fd4,#f54); }
@@ -210,7 +212,16 @@ scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30303a, 0.9));
 // ====== サイコロの見た目 ======
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
-const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
+// 8192以上は2色のグラデーション＋光らせて、ひと目で分かるようにする
+const HIGH = {
+  13: ['#ffb000', '#ff3d00'],  // 8192：山吹→朱色
+  14: ['#00d5ff', '#6a4dff'],  // 16384：水色→紫
+  15: ['#6bff5a', '#00a37a'],  // 32768：黄緑→緑
+  16: ['#ffffff', '#ffc800'],  // 65536：白→金
+  17: ['#ff3cf0', '#3c00ff'],  // 131072：マゼンタ→青紫
+};
+const highColors = v => { const k = Math.log2(v); return k >= 13 ? HIGH[Math.min(k, 17)] : null; };
+const colorFor = v => { const h = highColors(v); return h ? h[0] : COLORS[Math.min(Math.log2(v), 12)]; };
 const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12面体の直径（8192以上が多くても場が埋まりすぎないよう、ゆるやかに大きく）
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
@@ -246,7 +257,10 @@ function numberMaterial(v, garbage) {
   const key = v + (garbage ? 'g' : '');
   if (matCache.has(key)) return matCache.get(key);
   const tex = faceTexture(key, g => {
-    g.fillStyle = colorFor(v); g.fillRect(0, 0, 256, 256);
+    const hc = highColors(v);
+    if (hc) { const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, hc[0]); gr.addColorStop(1, hc[1]); g.fillStyle = gr; }
+    else g.fillStyle = colorFor(v);
+    g.fillRect(0, 0, 256, 256);
     if (garbage) {
       // おじゃま：数字の色を暗くして、斜めのしま模様
       g.fillStyle = 'rgba(10,10,16,0.55)'; g.fillRect(0, 0, 256, 256);
@@ -260,7 +274,10 @@ function numberMaterial(v, garbage) {
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 130, 135);
     g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 132);
   });
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.05 });
+  const hc = !garbage && highColors(v);
+  const m = new THREE.MeshStandardMaterial(hc
+    ? { map: tex, roughness: 0.25, metalness: 0.35, emissive: new THREE.Color(hc[0]), emissiveIntensity: 0.35 }
+    : { map: tex, roughness: 0.45, metalness: 0.05 });
   matCache.set(key, m); return m;
 }
 function blockMaterial() {
@@ -324,7 +341,8 @@ function cssDie(el, spec) {
   if (spec.kind === 'block') { el.style.background = '#1b1b20'; el.style.color = '#ff5a4a'; el.textContent = '✕'; return; }
   el.style.color = '';
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
-  el.style.background = colorFor(spec.value); el.textContent = spec.value;
+  const hc = highColors(spec.value);
+  el.style.background = hc ? `linear-gradient(135deg, ${hc[0]}, ${hc[1]})` : colorFor(spec.value); el.textContent = spec.value;
 }
 // ====== 音（ブラウザの中で作って鳴らす。外部ファイルなし） ======
 const Sound = (() => {
@@ -442,7 +460,6 @@ function layout() {
   for (let k = 1; k <= 3; k++) rects[k] = { x: mainW, y: (k - 1) * miniH, w: miniW, h: miniH };
   $('top').style.left = (mainW / 2) + 'px';
   $('incoming').style.left = (mainW / 2) + 'px';
-  $('danger').style.left = (mainW / 2) + 'px';
   $('tilt').style.left = (mainW / 2) + 'px';
   $('right').style.right = (miniW + 12) + 'px';
   Object.assign($('mainOut').style, { left: 0, top: 0, width: mainW + 'px', height: h + 'px' });
@@ -1154,7 +1171,12 @@ function updateMainHud(power) {
   const tl = $('tilt');
   if (player.tiltT > 0 && !player.over) { tl.style.opacity = 1; tl.textContent = `⚠ 床が傾いている！ あと ${player.tiltT.toFixed(0)} 秒`; } else tl.style.opacity = 0;
   const dz = $('danger');
-  if (player.worst > 0.05 && !player.over) { dz.style.opacity = 1; dz.textContent = `危険！ あと ${(DANGER_TIME - player.worst).toFixed(1)} 秒`; } else dz.style.opacity = 0;
+  if (player.worst > 0.05 && !player.over) {
+    // 手元（発射口の少し上）に出す
+    const v = new THREE.Vector3(player.ox, 1.6, LAUNCH_Z - 1.2).project(player.camera), r = rects[0];
+    dz.style.left = (r.x + (v.x + 1) / 2 * r.w) + 'px'; dz.style.top = (r.y + (1 - v.y) / 2 * r.h) + 'px';
+    dz.style.opacity = 1; dz.innerHTML = `<small>脱落まで</small>${(DANGER_TIME - player.worst).toFixed(1)} 秒`;
+  } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
   const pw = $('powerWrap');
   if (charging && !player.over && !ended) {
