@@ -22,6 +22,10 @@
     width: 52px; height: 52px; padding-top: 6px; font-weight: 900; font-size: 17px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
   .die.small { width: 36px; height: 36px; font-size: 13px; opacity: .8; }
   #shot { font-size: 16px; font-weight: 800; color: #7fd8ff; }
+  .buff { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; font-weight: 900; color: #ffe14a; }
+  .buff span { font-size: 11px; color: #ccd; font-weight: 600; }
+  .buffT { font-size: 13px; font-weight: 800; color: #fff; margin-top: 2px; }
+  .buffN { font-size: 13px; color: #778; }
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
   #help { left: 12px; bottom: 10px; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
   #help b { color: #fff; }
@@ -71,11 +75,12 @@
     <div class="lbl" style="margin-top:6px">つぎ</div><div id="next" class="die small"></div></div>
   <div class="card"><div class="lbl">打ち方（右クリック）</div><div id="shot">ストレート</div></div>
   <div class="card"><div class="lbl">狙う相手（スペース）</div><div id="target">-</div></div>
+  <div class="card"><div class="lbl">倍率（2048以上で獲得）</div><div id="buffs"></div></div>
   <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
 </div>
 <div id="help" class="hud">
   <b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>右クリック</b> 打ち方　<b>スペース</b> 狙う相手　<b>R</b> やり直し<br>
-  同じ数字をぶつけて合体／128以上でおじゃま送信／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
+  同じ数字をぶつけて合体／128以上でおじゃま送信／2048以上で倍率（1発で1回×2・2回×4・3回×8、20発）／赤いエリアで3秒止まると脱落／脱落すると味方のステージが伸びる
 </div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
@@ -101,6 +106,8 @@ const FIRE_COOLDOWN = 0.22;
 const SPEED_MIN = 14, SPEED_MAX = 26;          // ためなしで奥に届く速さ／マックス
 const CHARGE_TIME = 0.5;                       // マックスまでためる秒数
 const WILD_RATE = 0.04;
+const DENSITY_SHOT = 0.8, DENSITY_REST = 0.2;  // 撃った直後は重く、場に落ちているサイコロは軽く
+const BUFF_SHOTS = 20;                          // 倍率が続く発数
 const FIELD_GAP = 40;                           // 4人のフィールドを3D空間で離して置く間隔
 const STEP = 1 / 60;
 const SHOTS = [
@@ -154,7 +161,7 @@ function numberMaterial(v, garbage) {
     g.fillStyle = garbage ? '#3a3a42' : colorFor(v); g.fillRect(0, 0, 256, 256);
     pent(g, 0.78); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
     if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
-    const s = String(v), fs = s.length <= 2 ? 84 : s.length === 3 ? 62 : 48;
+    const s = String(v), fs = s.length <= 2 ? 84 : s.length === 3 ? 62 : s.length === 4 ? 48 : s.length === 5 ? 38 : 31;
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 130, 135);
     g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 132);
@@ -180,7 +187,7 @@ function labelMaterial(text, garbage) {
   if (labelCache.has(key)) return labelCache.get(key);
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
   const g = cv.getContext('2d');
-  const fs = text.length <= 2 ? 92 : text.length === 3 ? 80 : 64;
+  const fs = text.length <= 2 ? 92 : text.length === 3 ? 80 : text.length === 4 ? 64 : text.length === 5 ? 52 : 44;
   g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 14; g.lineJoin = 'round'; g.strokeStyle = garbage ? '#5a0a05' : 'rgba(0,0,0,0.75)';
   g.strokeText(text, 128, 68); g.fillStyle = garbage ? '#ff8a7a' : '#fff'; g.fillText(text, 128, 68);
@@ -215,7 +222,7 @@ function cssDie(el, spec) {
 }
 function randomSpec() {
   if (Math.random() < WILD_RATE) return { kind: 'wild' };
-  const vals = [2, 2, 2, 4, 4, 4, 8, 8, 16];
+  const vals = [2, 2, 2, 4, 4, 4, 8, 8, 8, 16, 16, 32, 32, 64];
   return { kind: 'num', value: vals[Math.floor(Math.random() * vals.length)] };
 }
 
@@ -325,7 +332,7 @@ class Field {
     this.backCol = null; this.makeBackWall();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, thinkT: 1 + Math.random(), queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -344,7 +351,7 @@ class Field {
     d.body = this.world.createRigidBody(bd);
     const P = dodecaGeo(d.size).getAttribute('position');
     d.collider = this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array))
-      .setDensity(d.garbage ? 2.0 : 0.5).setFriction(0.45).setRestitution(0.2)
+      .setDensity(opts.shot ? DENSITY_SHOT : DENSITY_REST).setFriction(0.45).setRestitution(0.2)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), d.body);
     this.h2d.set(d.collider.handle, d);
     d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'wild' ? wildMaterial() : numberMaterial(d.value, d.garbage));
@@ -383,6 +390,18 @@ class Field {
     const nd = this.createDie({ kind: 'num', value: val }, p, { x: vx, y: 3.5, z: vz },
       { angvel: { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: Math.random() * 4 - 2 } });
     nd.age = 1.5;
+    // 合体ではじける：周りのサイコロを外向きに弾く
+    const R = 1.2 + s;
+    for (const d of this.dice) {
+      if (!d.alive || d === nd) continue;
+      const q = d.body.translation(), dx = q.x - p.x, dz = q.z - p.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.01 || dist > R) continue;
+      const f = 5.5 * (1 - dist / R) * d.body.mass();
+      d.body.applyImpulse({ x: dx / dist * f, y: f * 0.45, z: dz / dist * f }, true);
+    }
+    this.shake = Math.max(this.shake, Math.min(0.3, Math.log2(val) * 0.02));
+    if (val >= 2048 && this.turn.active) { this.turn.n++; }
+    this.turn.quiet = 0;
     burst(this, p, colorFor(val), 10 + Math.min(20, Math.log2(val) * 2), 4);
     this.score += val;
     if (val > this.maxValue) this.maxValue = val;
@@ -414,7 +433,8 @@ class Field {
   // ---- 発射 ----
   fire(x, power, shotId) {
     if (this.over || this.time - this.lastFire < FIRE_COOLDOWN) return false;
-    const spec = this.queue[0], s = specSize(spec);
+    const spec0 = this.queue[0], s = specSize(this.shownSpec(0));
+    const spec = spec0;
     for (const d of this.dice) {
       if (!d.alive) continue;
       const q = d.body.translation();
@@ -424,7 +444,12 @@ class Field {
       }
     }
     this.lastFire = this.time;
+    this.endTurn();
+    this.turn = { active: true, n: 0, quiet: 0 };
+    const mult = this.mult();
+    for (const k in this.buffs) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
     this.queue.shift(); this.queue.push(randomSpec());
+    const shotSpec = spec.kind === 'num' ? { kind: 'num', value: spec.value * mult } : spec;
     const k = Math.sqrt(this.L / BASE_L); // ステージが伸びても奥まで届くように
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
     let vel, angvel = { x: -8, y: 0, z: 0 };
@@ -432,8 +457,27 @@ class Field {
     else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
     else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
     else vel = { x: 0, y: 0, z: -sp };
-    this.createDie(spec, { x, y: s / 2 + 0.02, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+    this.createDie(shotSpec, { x, y: s / 2 + 0.02, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
     return true;
+  }
+
+  // ---- 倍率 ----
+  mult(minLeft = 1) { let m = 1; for (const k in this.buffs) if (this.buffs[k] >= minLeft) m *= +k; return m; }
+  // いま／つぎ に表示する数字（倍率込み）
+  shownSpec(idx) {
+    const sp = this.queue[idx];
+    if (sp.kind !== 'num') return sp;
+    return { kind: 'num', value: sp.value * this.mult(idx + 1) };
+  }
+  // 1ターン＝1発撃ってから合体が落ち着くまで。その間の2048以上の回数で倍率が決まる
+  endTurn() {
+    const t = this.turn;
+    if (!t || !t.active) return;
+    t.active = false;
+    if (t.n <= 0) return;
+    const k = t.n >= 3 ? 8 : t.n === 2 ? 4 : 2;
+    this.buffs[k] = (this.buffs[k] || 0) + BUFF_SHOTS;
+    popText(this, { x: 0, y: 2, z: LAUNCH_Z - 3 }, `倍率 ×${k} 獲得！（${BUFF_SHOTS}発）`, '#ffe14a', 30);
   }
 
   // ---- おじゃま ----
@@ -461,12 +505,14 @@ class Field {
     }
     this.world.step(this.eq);
     this.handleCollisions();
+    if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
     for (const g of this.incoming) g.t -= STEP;
     while (this.incoming.length && this.incoming[0].t <= 0) { this.incoming.shift(); this.dropGarbage(); }
     let worst = 0;
     for (const d of this.dice) {
       if (!d.alive) continue;
       d.age += STEP;
+      if (d.shot && !d.light && d.age > 1.0) { d.collider.setDensity(DENSITY_REST); d.light = true; }
       const q = d.body.translation(), v = d.body.linvel();
       if (q.y < -5) { this.removeDie(d); continue; }
       const still = Math.hypot(v.x, v.y, v.z) < 0.6;
@@ -490,7 +536,7 @@ class Field {
       const weak = es.reduce((a, b) => (b.worst + b.dice.length * 0.05 > a.worst + a.dice.length * 0.05 ? b : a));
       if (!fields[this.target] || fields[this.target].over || Math.random() < 0.3) this.target = (Math.random() < 0.6 ? weak : es[Math.floor(Math.random() * es.length)]).i;
     }
-    const spec = this.queue[0];
+    const spec = this.shownSpec(0);
     const live = this.dice.filter(d => d.alive && d.age > 0.8);
     const lim = HALF_W - 0.6;
     // ピンチ：赤エリアのサイコロを強く押し返す
@@ -534,7 +580,8 @@ class Field {
   }
   updateHud() {
     if (!this.hud) return;
-    this.hud.info.textContent = `最大 ${this.maxValue || '-'}　送った ${this.sent}`;
+    const m = this.mult();
+    this.hud.info.textContent = `${m > 1 ? '倍率×' + m + '　' : ''}最大 ${this.maxValue || '-'}　送った ${this.sent}`;
     let w = '';
     if (!this.over) {
       if (this.incoming.length) w = `⚠ おじゃま ×${this.incoming.length}`;
@@ -650,7 +697,7 @@ function updateAim() {
   if (aimLine) { player.group.remove(aimLine); aimLine.geometry.dispose(); }
   aimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), aimLineMat);
   aimLine.computeLineDistances(); aimLine.visible = !player.over && !ended; player.group.add(aimLine);
-  const spec = player.queue[0], key = spec.kind + (spec.value || '');
+  const spec = player.shownSpec(0), key = spec.kind + (spec.value || '');
   if (key !== ghostKey) {
     if (ghost) player.group.remove(ghost);
     const s = specSize(spec);
@@ -669,7 +716,9 @@ function updateMainHud(power) {
   $('sent').textContent = player.sent;
   $('shot').textContent = SHOTS[player.shotIdx].name;
   $('target').textContent = fields[player.target] && !fields[player.target].over ? fields[player.target].name : '-';
-  cssDie($('cur'), player.queue[0]); cssDie($('next'), player.queue[1]);
+  cssDie($('cur'), player.shownSpec(0)); cssDie($('next'), player.shownSpec(1));
+  const bl = Object.keys(player.buffs).sort((a, b) => a - b);
+  $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
   if (player.incoming.length && !player.over) { inc.textContent = `⚠ おじゃま ×${player.incoming.length} 接近中！`; inc.style.opacity = 1; } else inc.style.opacity = 0;
   const dz = $('danger');
