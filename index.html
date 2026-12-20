@@ -120,12 +120,14 @@ const SHOT_KEYS = { a: 'curveL', s: 'lob', d: 'curveR', w: 'straight' };
 const BLOCK_SCORE = 5000; // スコアがこれを超えるごとに、消えないおじゃまを送る
 const GARBAGE_MIN = 128; // これ以上を作ると、消えたサイコロの数字の合計をおじゃまとして送る
 const TILT_FIRST = 10000, TILT_TIME = 15, TILT_ANGLE = 10 * Math.PI / 180; // 10000・20000・40000…で相手の床を15秒傾ける
+const SLOPE_PART = 0.45; // 床の奥側のこの割合だけが持ち上がる
 const GARBAGE_PIECE_MIN = 32; // 分けたときの1個の最小の数字
 // 合計を2のべき乗のかたまりにランダムに分ける（最大4個）
 function splitGarbage(total) {
   const pieces = [total];
   const maxSplits = Math.min(3, Math.max(0, Math.log2(total / GARBAGE_PIECE_MIN)));
-  const splits = Math.floor(Math.random() * (maxSplits + 1));
+  // 半分の確率で分けずに1個で送る。残りは1〜3回に分ける
+  const splits = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * maxSplits);
   for (let k = 0; k < splits; k++) {
     const idx = pieces.map((v, i) => [v, i]).filter(([v]) => v / 2 >= GARBAGE_PIECE_MIN);
     if (!idx.length) break;
@@ -320,20 +322,35 @@ class Field {
     Object.assign(this.light.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 });
     scene.add(this.light); scene.add(this.light.target);
     this.redMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.22 });
+    this.slopeMat = floorMat.clone();
+    this.hingeMat = new THREE.MeshBasicMaterial({ color: 0xffb84a, transparent: true, opacity: 0.35 });
     this.shake = 0;
     if (!isPlayer) this.makeHud();
   }
   get farZ() { return NEAR_Z - this.L; }
+  get slopeLine() { return this.farZ + this.L * SLOPE_PART; }
 
   // 長さで変わる床・壁・カメラ
   buildStatic() {
     if (this.staticGroup) this.group.remove(this.staticGroup);
     const g = new THREE.Group(), L = this.L, farZ = this.farZ, cz = (NEAR_Z + farZ) / 2;
     const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
-    add(new THREE.BoxGeometry(W, 0.2, L), floorMat, 0, -0.1, cz).receiveShadow = true;
+    const line = this.slopeLine;
+    add(new THREE.BoxGeometry(W, 0.2, NEAR_Z - line), floorMat, 0, -0.1, (NEAR_Z + line) / 2).receiveShadow = true;
+    // 坂になる部分（line を蝶番にして奥側が持ち上がる）
+    const pivot = new THREE.Group(); pivot.position.set(0, 0, line); pivot.rotation.x = this.tilt || 0; g.add(pivot);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, line - farZ), this.slopeMat);
+    back.position.set(0, -0.1, -(line - farZ) / 2); back.receiveShadow = true; pivot.add(back);
+    const hinge = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.06), this.hingeMat);
+    hinge.rotation.x = -Math.PI / 2; hinge.position.set(0, 0.014, line); g.add(hinge);
+    this.pivot = pivot;
     add(new THREE.PlaneGeometry(W, NEAR_Z - RED_Z), this.redMat, 0, 0.01, (RED_Z + NEAR_Z) / 2, -Math.PI / 2);
     add(new THREE.PlaneGeometry(W, 0.08), redLineMat, 0, 0.015, RED_Z, -Math.PI / 2);
-    for (let k = 1; RED_Z - k * 2.2 > farZ + 0.5; k++) add(new THREE.PlaneGeometry(W, 0.03), lineMat, 0, 0.012, RED_Z - k * 2.2, -Math.PI / 2);
+    for (let k = 1; RED_Z - k * 2.2 > farZ + 0.5; k++) {
+      const z = RED_Z - k * 2.2;
+      if (z > line) add(new THREE.PlaneGeometry(W, 0.03), lineMat, 0, 0.012, z, -Math.PI / 2);
+      else { const m = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.03), lineMat); m.rotation.x = -Math.PI / 2; m.position.set(0, 0.012, z - line); pivot.add(m); }
+    }
     add(new THREE.BoxGeometry(0.3, 1.6, L), wallMat, -HALF_W - 0.15, 0.8, cz);
     add(new THREE.BoxGeometry(0.3, 1.6, L), wallMat, HALF_W + 0.15, 0.8, cz);
     add(new THREE.BoxGeometry(W + 0.6, 1.6, 0.3), wallMat, 0, 0.8, farZ - 0.15);
@@ -344,6 +361,19 @@ class Field {
     this.camLook = new THREE.Vector3(this.ox, 0, cz - 0.3);
     this.light.position.set(this.ox - 5, 14, cz + 6); this.light.target.position.set(this.ox, 0, cz);
     renderer.shadowMap.needsUpdate = true;
+  }
+  // 手前の平らな床（固定）と、奥側の坂になる床（line を蝶番に回る板）
+  makeFloor() {
+    if (this.frontCol) this.world.removeCollider(this.frontCol, true);
+    if (this.ramp) this.world.removeRigidBody(this.ramp);
+    const line = this.slopeLine, front = NEAR_Z + 2 - line, backLen = line - this.farZ + 1.5;
+    this.frontCol = this.world.createCollider(RAPIER.ColliderDesc.cuboid(HALF_W + 1, 0.5, front / 2)
+      .setTranslation(0, -0.5, line + front / 2).setFriction(0.55).setRestitution(0.15), this.fixed);
+    this.ramp = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0, line)
+      .setRotation({ x: Math.sin(this.tilt / 2), y: 0, z: 0, w: Math.cos(this.tilt / 2) }));
+    this.rampCol = this.world.createCollider(RAPIER.ColliderDesc.cuboid(HALF_W + 1, 0.5, backLen / 2)
+      .setTranslation(0, -0.5, -backLen / 2).setFriction(this.tilt > 0 ? 0.08 : 0.55).setRestitution(0.15)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min), this.ramp);
   }
   makeBackWall() {
     if (this.backCol) this.world.removeCollider(this.backCol, true);
@@ -359,21 +389,20 @@ class Field {
     this.fixed = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const wall = (hx, hy, hz, x, y, z) => this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(0.1).setRestitution(0.35), this.fixed);
-    this.floorCol = this.world.createCollider(RAPIER.ColliderDesc.cuboid(HALF_W + 1, 0.5, 40).setTranslation(0, -0.5, 0).setFriction(0.55).setRestitution(0.15)
-      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min), this.fixed);
+    this.frontCol = null; this.ramp = null;
     wall(0.15, 4, 40, -HALF_W - 0.15, 4, 0);
     wall(0.15, 4, 40, HALF_W + 0.15, 4, 0);
     wall(HALF_W + 1, 4, 0.15, 0, 4, NEAR_Z + 0.15);
     this.backCol = null; this.makeBackWall();
+    this.tilt = 0; this.makeFloor();
     this.buildStatic();
-    this.group.rotation.x = 0; this.group.position.set(this.ox, 0, 0);
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
       shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
     this.L += EXTEND; this.extended = true;
-    this.buildStatic(); this.makeBackWall();
+    this.makeFloor(); this.buildStatic(); this.makeBackWall();
     popText(this, { x: 0, y: 1, z: this.farZ + 3 }, 'ステージが伸びた！', '#7fd8ff', 28);
   }
 
@@ -601,11 +630,11 @@ class Field {
       const sp = TILT_ANGLE * STEP; // 1秒かけて傾く／戻る
       const before = this.tilt;
       this.tilt = this.tilt < want ? Math.min(want, this.tilt + sp) : Math.max(want, this.tilt - sp);
-      this.world.gravity = { x: 0, y: -22 * Math.cos(this.tilt), z: 22 * Math.sin(this.tilt) };
+      this.ramp.setNextKinematicRotation({ x: Math.sin(this.tilt / 2), y: 0, z: 0, w: Math.cos(this.tilt / 2) });
       // 傾き始めに止まっているサイコロを起こす
       if (before === 0) for (const d of this.dice) d.body.wakeUp();
-      // 傾いている間は床をすべりやすくして、サイコロが手前にすべってくるようにする
-      this.floorCol.setFriction(this.tilt > 0 ? 0.08 : 0.55);
+      // 坂の間は奥側の床をすべりやすくして、サイコロが手前にすべってくるようにする
+      this.rampCol.setFriction(this.tilt > 0 ? 0.08 : 0.55);
     }
     this.updateGhost();
     if (this.pending) { this.pending.t -= STEP; if (this.pending.t <= 0) { const p = this.pending; this.pending = null; this.fire(this.aimX, p.power, p.shot); } }
@@ -682,9 +711,9 @@ class Field {
       this.ghost.mesh.position.set(q.x, q.y, q.z);
       this.ghost.label.position.set(q.x, q.y + this.ghost.s * 0.55 + 0.15, q.z);
     }
-    // 床の奥側を持ち上げる（手前の端は動かさない）
-    this.group.rotation.x = this.tilt;
-    this.group.position.set(this.ox, NEAR_Z * Math.sin(this.tilt), NEAR_Z - NEAR_Z * Math.cos(this.tilt));
+    if (this.pivot) this.pivot.rotation.x = this.tilt;
+    this.hingeMat.opacity = this.tilt > 0 ? 0.9 : 0.35;
+    this.slopeMat.color.setHex(this.tilt > 0 ? 0x4a3a30 : 0x2b3140);
     this.redMat.opacity = 0.22 + (this.worst > 0 && !this.over ? Math.abs(Math.sin(this.time * 10)) * 0.25 : 0);
   }
   makeHud() {
