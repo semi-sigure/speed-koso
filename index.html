@@ -117,6 +117,8 @@ const SHOTS = [
   { id: 'curveR', name: '右カーブ →（D）' },
 ];
 const SHOT_KEYS = { a: 'curveL', s: 'lob', d: 'curveR', w: 'straight' };
+// おじゃまのルール：'erase'＝隣で数字以上の合体が起きると消える／'merge'＝おじゃま同士だけ合体できて、隣の合体では消えない
+const GARBAGE_RULE = 'erase';
 const BLOCK_SCORE = 5000; // スコアがこれを超えるごとに、消えないおじゃまを送る
 const GARBAGE_MIN = 128; // これ以上を作ると、消えたサイコロの数字の合計をおじゃまとして送る
 const TILT_FIRST = 10000, TILT_TIME = 15, TILT_ANGLE = 10 * Math.PI / 180; // 10000・20000・40000…で相手の床を15秒傾ける
@@ -457,7 +459,7 @@ class Field {
     nd.age = 1.5;
     // 隣のおじゃまを消す：合体した数字がおじゃまの数字以上なら
     for (const d of this.dice) {
-      if (!d.alive || !d.garbage || d.kind === 'block' || val < d.value) continue;
+      if (GARBAGE_RULE !== 'erase' || !d.alive || !d.garbage || d.kind === 'block' || val < d.value) continue;
       const q = d.body.translation();
       const near = [pa, pb, p].some(c => Math.hypot(q.x - c.x, q.z - c.z) < (s + d.size) / 2 + 0.45);
       if (near) {
@@ -525,7 +527,14 @@ class Field {
     for (const [h1, h2] of pairs) {
       const a = this.h2d.get(h1), b = this.h2d.get(h2);
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
-      if (a.garbage || b.garbage) continue; // おじゃまは合体しない（隣で合体すると消える）
+      if (a.garbage || b.garbage) {
+        // 'merge' のときだけ、同じ数字のおじゃま同士は合体できる（消えないおじゃま✕は除く）
+        const ok = GARBAGE_RULE === 'merge' && a.garbage && b.garbage && a.kind === 'num' && b.kind === 'num' && a.value === b.value;
+        if (!ok) continue;
+        used.add(a); used.add(b);
+        this.mergePair(a, b);
+        continue;
+      }
       if (!(a.kind === 'wild' || b.kind === 'wild' || a.value === b.value)) continue;
       used.add(a); used.add(b);
       this.mergePair(a, b);
