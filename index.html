@@ -88,7 +88,7 @@ const LAUNCH_Z = HALF_L - 1.0;     // 発射位置
 const RED_Z = HALF_L - 3.2;        // これより手前が赤エリア
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
-let SPEED_MIN = 6, SPEED_MAX = 22; // パワー0と最大のときの速さ
+let SPEED_MIN = 6, SPEED_MAX = 20; // パワー0と最大のときの速さ
 const SHOTS = [
   { id: 'straight', name: 'ストレート' },
   { id: 'curveR', name: 'カーブ →' },
@@ -173,7 +173,7 @@ function buildWorld() {
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
   '#9b59d0', '#5a5fd6', '#2fb3c9', '#e0b020', '#ff3d6e', '#222'];
 const colorFor = v => COLORS[Math.min(Math.log2(v), COLORS.length - 1)];
-let SHAPE = 8; // 6 / 8 / 12 面（8面で確定）
+let SHAPE = 12; // 6 / 8 / 12 面（12面で確定）
 const sizeFor = v => 1.0 * Math.min(2.5, 1 + (Math.log2(v) - 1) * 0.15); // 8面体の直径
 const specSize = sp => sp.kind === 'bomb' ? 0.8 : sp.kind === 'wild' ? 1.0 : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map();
@@ -540,9 +540,9 @@ function fire(x, power, shotId) {
   queue.shift(); queue.push(randomSpec());
   let vel, angvel = { x: -8, y: 0, z: 0 };
   const sp = SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power;
-  if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(4 + 12.5 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
-  else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
-  else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
+  if (shotId === 'lob') { vel = { x: 0, y: 5 + 4 * power, z: -(4 + 11.5 * power) }; angvel = { x: -4, y: 0, z: 0 }; }
+  else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp * 0.9 }; angvel = { x: -6, y: -6, z: 0 }; }
+  else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp * 0.9 }; angvel = { x: -6, y: 6, z: 0 }; }
   else vel = { x: 0, y: 0, z: -sp };
   createDie(spec, { x, y: s / 2 + 0.02, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
   updateHud();
