@@ -151,6 +151,9 @@ const LAUNCH_Z = NEAR_Z - 1.0;
 const RED_Z = LAUNCH_Z - 1.05 / 2 - 1.05 * 2;
 const DANGER_TIME = 3.0;
 const FIRE_COOLDOWN = 0.22;
+// 手前の隅を斜めの壁でふさぐ（隅にサイコロが挟まらないように）
+const CHAMFER = 1.5;                                      // 隅から斜めの壁までの長さ（両方の壁にそって）
+const AIM_LIM = HALF_W - 0.5 - (CHAMFER - 1) - 0.05;      // 発射口が左右に動ける範囲（斜めの壁にくっつくところまで）
 const GHOST_SPEED = 40;     // 発射前のサイコロが左右に動く最高速度（ほぼマウスにぴったり）
 const GHOST_PUSH_SPEED = 4; // サイコロを押しているときの速さ
 const RED_HIT_SCALE = 0.5; // 赤いエリアの中では、ぶつかって受ける力を半分にする
@@ -547,6 +550,11 @@ class Field {
     add(new THREE.BoxGeometry(0.3, 1.6, L), wallMat, HALF_W + 0.15, 0.8, cz);
     add(new THREE.BoxGeometry(W + 0.6, 1.6, 0.3), wallMat, 0, 0.8, farZ - 0.15);
     add(new THREE.BoxGeometry(W + 0.6, 0.5, 0.3), wallMat, 0, 0.25, NEAR_Z + 0.15);
+    for (const side of [1, -1]) {
+      const m = add(new THREE.BoxGeometry(CHAMFER * Math.SQRT2 + 0.4, 1.6, 0.3), wallMat,
+        side * (HALF_W - CHAMFER / 2 + 0.15 / Math.SQRT2), 0.8, NEAR_Z - CHAMFER / 2 + 0.15 / Math.SQRT2);
+      m.rotation.y = side * Math.PI / 4;
+    }
     this.group.add(g); this.staticGroup = g;
     const ex = L - TUNED_L;
     this.camBase = new THREE.Vector3(this.ox, 10.5 + ex * 0.55, NEAR_Z + 5.5 + ex * 0.3);
@@ -585,6 +593,13 @@ class Field {
     wall(0.15, 4, 40, -HALF_W - 0.15, 4, 0);
     wall(0.15, 4, 40, HALF_W + 0.15, 4, 0);
     wall(HALF_W + 1, 4, 0.15, 0, 4, NEAR_Z + 0.15);
+    // 隅の三角形をまるごと埋める（斜めの壁の裏にすき間を作らない）
+    for (const side of [1, -1]) {
+      const pts = [];
+      for (const y of [0, 8]) for (const [x, z] of [[HALF_W, NEAR_Z - CHAMFER], [HALF_W + 0.4, NEAR_Z - CHAMFER], [HALF_W + 0.4, NEAR_Z + 0.4], [HALF_W - CHAMFER, NEAR_Z], [HALF_W - CHAMFER, NEAR_Z + 0.4]])
+        pts.push(side * x, y, z);
+      this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.1).setRestitution(0.3), this.fixed);
+    }
     this.backCol = null; this.makeBackWall();
     this.tilt = 0; this.makeFloor();
     this.buildStatic();
@@ -934,6 +949,11 @@ class Field {
     for (const d of this.dice) {
       if (!d.alive) continue;
       d.age += STEP;
+      // 保険：発射口より手前（壁側）に入り込んだサイコロは奥へ押し出す
+      if (d.age > 0.5 && d.body.translation().z > LAUNCH_Z + 0.1) {
+        const v = d.body.linvel();
+        if (v.z > -3) d.body.setLinvel({ x: v.x, y: v.y, z: -3 }, true);
+      }
       if (d.shot && !d.light && d.age > 1.0) { d.collider.setDensity(DENSITY_REST); d.light = true; }
       const q = d.body.translation(), v = d.body.linvel();
       if (q.y < -5) { this.removeDie(d); continue; }
@@ -956,7 +976,7 @@ class Field {
     this.thinkT = 0.25 + Math.random() * 0.25; // 強いCPU：撃つ間隔を短く
     const spec = this.shownSpec(0), s = specSize(spec);
     const live = this.dice.filter(d => d.alive && d.age > 0.5);
-    const lim = HALF_W - 0.6, clamp = x => Math.max(-lim, Math.min(lim, x));
+    const lim = AIM_LIM - 0.05, clamp = x => Math.max(-lim, Math.min(lim, x));
     const pos = d => d.body.translation();
     // まっすぐ撃ったとき、途中に別のサイコロがあるか
     const blocked = (tx, tz, self) => live.some(d => d !== self && Math.abs(pos(d).x - tx) < (s + d.size) / 2 - 0.05 && pos(d).z > tz + 0.3 && pos(d).z < LAUNCH_Z - 0.5);
@@ -1000,7 +1020,7 @@ class Field {
     this.thinkT = 0.6 + Math.random() * 0.7;
     const spec = this.shownSpec(0);
     const live = this.dice.filter(d => d.alive && d.age > 0.8);
-    const lim = HALF_W - 0.6;
+    const lim = AIM_LIM - 0.05;
     const danger = live.find(d => d.body.translation().z > RED_Z - 0.6);
     if (danger) {
       const q = danger.body.translation();
@@ -1133,7 +1153,7 @@ canvas.addEventListener('mousemove', e => {
   const m = new THREE.Vector2(e.clientX / r.w * 2 - 1, -(e.clientY / r.h) * 2 + 1);
   raycaster.setFromCamera(m, player.camera);
   const hit = new THREE.Vector3();
-  const lim = HALF_W - 0.5;
+  const lim = AIM_LIM;
   if (raycaster.ray.intersectPlane(aimPlane, hit)) player.aimX = Math.max(-lim, Math.min(lim, hit.x - player.ox));
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
