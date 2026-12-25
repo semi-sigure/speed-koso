@@ -168,7 +168,7 @@
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまを送るときに自分宛てのおじゃまがあれば、先に打ち消します（相殺）。</p>
   <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、スペースで好きなタイミングに相手へ即落下させるか、次に撃ったときに自動で送られます（その場合は相手が撃つか10秒で落ちる）。援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
-  <h3>スコアの効果</h3><p>5000点ごとに、相手に黒い✕の「消えないサイコロ」。10000・20000・40000…点で、相手の床の奥側が15秒持ち上がって坂になります。</p>
+  <h3>スコアの効果</h3><p>40000点ごとに、相手に黒い✕の「消えないサイコロ」。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になります。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個</p>
   <h3>終盤</h3><p>1人になると、ときどき消えないサイコロが降ってきます。1対1になると、巨大な消えないサイコロが真ん中に降ってきて、撃つサイコロもときどき消えないサイコロになります。</p></section>
   </div>
@@ -229,9 +229,9 @@ const SHOTS = [
 const SHOT_KEYS = { a: 'curveL', s: 'lob', d: 'curveR', w: 'straight' };
 // おじゃまのルール：'erase'＝隣で数字以上の合体が起きると消える／'merge'＝おじゃま同士だけ合体できて、隣の合体では消えない
 const GARBAGE_RULE = 'merge';
-const BLOCK_SCORE = 5000; // スコアがこれを超えるごとに、消えないおじゃまを送る
+const BLOCK_SCORE = 40000; // スコアがこれを超えるごとに、消えないおじゃまを送る（連鎖でスコアが増えたので、前の5000点とほぼ同じペース）
 const GARBAGE_MIN = 128; // これ以上を作ると、消えたサイコロの数字の合計をおじゃまとして送る
-const TILT_FIRST = 10000, TILT_TIME = 15, TILT_ANGLE = 10 * Math.PI / 180; // 10000・20000・40000…で相手の床を15秒傾ける
+const TILT_FIRST = 80000, TILT_TIME = 15, TILT_ANGLE = 10 * Math.PI / 180; // 80000・160000・320000…で相手の床を15秒傾ける
 const SLOPE_PART = 0.45; // 床の奥側のこの割合だけが持ち上がる
 const GARBAGE_PIECE_MIN = 32; // 分けたときの1個の最小の数字
 // 合計を2のべき乗のかたまりにランダムに分ける（最大4個）
@@ -820,6 +820,21 @@ class Field {
       if (this.isPlayer && to && sentList.length) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${fmtList(sentList)} → ${to.name}`, '#ffcf4a', 24), 150);
     }
   }
+  // 'merge' のとき：着地して止まった同じ数字のおじゃま同士が触れていたら合体（落ちている途中は合体しない）
+  mergeLandedGarbage() {
+    if (GARBAGE_RULE !== 'merge') return;
+    const landed = this.dice.filter(d => {
+      if (!d.alive || !d.garbage || d.kind !== 'num' || d.age < 0.6) return false;
+      const v = d.body.linvel(), q = d.body.translation();
+      return Math.abs(v.y) < 0.5 && q.y < d.size * 0.75;
+    });
+    for (let i = 0; i < landed.length; i++) for (let j = i + 1; j < landed.length; j++) {
+      const a = landed[i], b = landed[j];
+      if (!a.alive || !b.alive || a.value !== b.value) continue;
+      const pa = a.body.translation(), pb = b.body.translation();
+      if (Math.hypot(pa.x - pb.x, pa.z - pb.z) < a.size * 1.02) this.mergePair(a, b);
+    }
+  }
   handleCollisions() {
     const pairs = [];
     this.eq.drainCollisionEvents((h1, h2, started) => { if (started) pairs.push([h1, h2]); });
@@ -830,11 +845,7 @@ class Field {
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
       if (a.garbage || b.garbage) {
         // 'merge' のときだけ、同じ数字のおじゃま同士は合体できる（消えないおじゃま✕は除く）
-        const ok = GARBAGE_RULE === 'merge' && a.garbage && b.garbage && a.kind === 'num' && b.kind === 'num' && a.value === b.value;
-        if (!ok) continue;
-        used.add(a); used.add(b);
-        this.mergePair(a, b);
-        continue;
+        continue; // おじゃま同士の合体は、着地してから（mergeLandedGarbage）
       }
       if (!(a.kind === 'wild' || b.kind === 'wild' || a.value === b.value)) continue;
       used.add(a); used.add(b);
@@ -1081,6 +1092,7 @@ class Field {
       if (dv > 0.5) d.body.setLinvel({ x: v0.x + (v1.x - v0.x) * RED_HIT_SCALE, y: v0.y + (v1.y - v0.y) * RED_HIT_SCALE, z: v0.z + (v1.z - v0.z) * RED_HIT_SCALE }, true);
     }
     this.handleCollisions();
+    this.mergeLandedGarbage();
     if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
     this.comboQuiet += STEP; if (this.comboQuiet > 1.0) this.combo = 0;
     let k3 = 0;
