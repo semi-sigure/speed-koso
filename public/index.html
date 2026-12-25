@@ -67,6 +67,9 @@
   #mainOut small { font-size: 15px; color: #ccd; margin-top: 6px; }
   .mout { flex-direction: column; font-size: 20px; } .mout small { font-size: 13px; color: #ccd; margin-top: 2px; }
   body.watching #handL, body.watching #handR, body.watching #help, body.watching #powerWrap, body.watching #auto { display: none; }
+  .soul { position: fixed; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%; pointer-events: none; z-index: 9;
+    background: radial-gradient(circle at 45% 40%, #fff 0, #ffd2c4 25%, #ff7a5a 55%, rgba(255,90,60,0) 72%);
+    box-shadow: 0 0 30px 12px rgba(255,110,80,.55); filter: blur(.3px); }
   #specBar { bottom: 14px; transform: translateX(-50%); background: rgba(20,22,28,.85); border: 1px solid #556; border-radius: 10px; padding: 8px 16px; font-size: 14px; font-weight: 800; white-space: nowrap; display: none; }
   #specBar small { color: #aab; font-weight: 600; font-size: 12px; }
   #btnWatch { display: none; }
@@ -181,7 +184,7 @@
   </table>
   <h3>サイコロ</h3><p>撃てるのは2〜64の12面体のサイコロ（小さい数字ほど出やすい）。右上の「いま／つぎ」で次に撃つ数字が分かります。数字が大きいほどサイコロも大きくなります。撃つ前の発射待ちのサイコロにも当たり判定があり、転がってきたサイコロを止めたり、横に押したりできます。</p>
   <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になり、周りのサイコロを弾きます。合体したサイコロは近くの同じ数字へ飛んでいき、1秒以内に続けて合体すると「連鎖」。連鎖するほど音が上がっていきます。</p>
-  <h3>スコア</h3><p>合体した数字×連鎖数がスコアになります（2連鎖目は×2、3連鎖目は×3…）。おじゃま同士の合体ではスコアは入りません。</p>
+  <h3>スコア</h3><p>合体した数字×連鎖数がスコアになります（2連鎖目は×2、3連鎖目は×3…）。おじゃま同士の合体は4分の1だけ入ります。</p>
   <h3>脱落</h3><p>手前の赤いラインを越えたサイコロがあると、動いていても止まっていても3秒で脱落です（ラインの奥に戻せばカウントは減ります）。赤いエリアの中では、ぶつかったときに受ける力が半分になります。Escでやめたときや、通信が切れたときも脱落です。</p></section>
   <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまができます（半分の確率で1個、残りは2〜4個に分かれる）。そのとき自分に向かっているおじゃまがあれば、先にそれを打ち消します（相殺）。</p>
   <p id="ruleText"></p>
@@ -309,6 +312,7 @@ const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12�
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
+const GARBAGE_SCORE_RATE = 0.25; // おじゃま同士の合体でもらえるスコア（普通の合体の何倍か）
 const BLOCK_STOCK_MAX = 3; // 消えないサイコロのストック上限
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 // 時間イベント（全員のフィールドで同時に起きる）
@@ -474,6 +478,13 @@ const Sound = (() => {
     if (big) tone(midi(m - 12), t, 0.5, 'square', 0.06);
   }
   function shot(p) { if (!ok()) return; const t = ac.currentTime; noise(t, 0.09, 0.12 + 0.15 * p, sfx, 1200); tone(260 + p * 260, t, 0.09, 'square', 0.04, sfx, 120); }
+  // 消えないサイコロがストックされた：ふわっと上がるきらめき
+  function soul() {
+    if (!ok()) return;
+    const t = ac.currentTime;
+    tone(330, t, 0.7, 'sine', 0.18, sfx, 990);
+    [76, 81, 86, 93].forEach((m, i) => tone(midi(m), t + 0.55 + i * 0.06, 0.5, 'triangle', 0.07));
+  }
   function thud() { if (!ok()) return; const t = ac.currentTime; tone(150, t, 0.3, 'sine', 0.4, sfx, 45); noise(t, 0.12, 0.08, sfx, 300); }
   function erase() { if (!ok()) return; const t = ac.currentTime; tone(midi(96), t, 0.15, 'sine', 0.15); tone(midi(103), t + 0.05, 0.22, 'sine', 0.12); }
   function buff() { if (!ok()) return; const t = ac.currentTime; [72, 76, 79, 84, 88].forEach((m, i) => tone(midi(m), t + i * 0.06, 0.3, 'square', 0.07)); }
@@ -507,7 +518,7 @@ const Sound = (() => {
     if (i % 8 === 0) tone(150, t, 0.12, 'sine', 0.3, bgm, 50);
   }
   return {
-    init, combo, shot, thud, bigSend, erase, buff, tilt, out, win, lose,
+    init, combo, shot, thud, soul, bigSend, erase, buff, tilt, out, win, lose,
     get bgmOn() { return bgmOn; }, get seOn() { return seOn; },
     setBgm(v) { bgmOn = v; }, setSe(v) { seOn = v; },
   };
@@ -576,6 +587,27 @@ function layout() {
 const $ = id => document.getElementById(id);
 
 // ====== 演出 ======
+// 消えないサイコロのストック：画面中央から魂が飛んで、手元の欄に灯る
+let soulPending = 0; // 飛んでいる途中の魂（着くまで欄は灯らない）
+function soulFly() {
+  const box = $('blockStock'); if (!box) return;
+  soulPending++;
+  Sound.soul();
+  const r = rects[player ? player.i : 0], b = box.getBoundingClientRect();
+  const sx = r.x + r.w / 2, sy = r.y + r.h * 0.42, ex = b.left + b.width / 2, ey = b.top + b.height / 2;
+  const el = document.createElement('div'); el.className = 'soul'; document.body.appendChild(el);
+  const mx = (sx + ex) / 2 + (ex > sx ? -60 : 60), my = Math.min(sy, ey) - 120; // ふわっと弧をえがく
+  const kf = [];
+  for (let k = 0; k <= 20; k++) {
+    const t = k / 20, u = 1 - t;
+    const x = u * u * sx + 2 * u * t * mx + t * t * ex, y = u * u * sy + 2 * u * t * my + t * t * ey;
+    kf.push({ transform: `translate(${x - 22}px, ${y - 22}px) scale(${k < 3 ? 0.3 + k * 0.35 : 1 - t * 0.45})`, opacity: k === 20 ? 0.2 : 1 });
+  }
+  el.animate(kf, { duration: 1100, easing: 'ease-in-out' }).onfinish = () => {
+    el.remove(); soulPending = Math.max(0, soulPending - 1);
+    box.parentElement.animate([{ boxShadow: '0 0 0 rgba(255,120,90,0)', borderColor: 'rgba(255,255,255,.12)' }, { boxShadow: '0 0 26px rgba(255,120,90,.9)', borderColor: '#ff8a6a' }, { boxShadow: '0 0 0 rgba(255,120,90,0)', borderColor: 'rgba(255,255,255,.12)' }], { duration: 900 });
+  };
+}
 let particles = [];
 const partGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
 function popText(f, p, text, color = '#fff', size = 22) {
@@ -804,7 +836,8 @@ class Field {
     burst(this, p, colorFor(val), 10 + Math.min(20, Math.log2(val) * 2), 4);
     // 連鎖：続けて合体するほど音が上がり、スコアも連鎖数の倍になる（2連鎖で×2、3連鎖で×3…）
     this.combo++; this.comboQuiet = 0;
-    if (!fromGarbage) this.score += val * this.combo; // おじゃま同士の合体はスコアなし
+    const gain = Math.round(val * this.combo * (fromGarbage ? GARBAGE_SCORE_RATE : 1)); // おじゃま同士の合体は少しだけ
+    this.score += gain;
     while (this.score >= this.nextTilt) {
       const at = this.nextTilt;
       this.nextTilt *= 2;
@@ -821,12 +854,13 @@ class Field {
       if (this.blockStock < BLOCK_STOCK_MAX) {
         this.blockStock++;
         if (!this.isPlayer) this.blockCd = rand(2, 6);
+        if (this.isPlayer) setTimeout(soulFly, 200);
         if (this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${at}点！ 消えないサイコロをストック（スペースで送る）`, '#ff8a7a', 24), 300);
       } else if (this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${at}点！ でもストックがいっぱい`, '#aab', 22), 300);
     }
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) {
-      if (fromGarbage) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, 'おじゃま合体（スコアなし）', '#aab', 18);
+      if (fromGarbage) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `おじゃま合体 +${gain}`, '#aab', 18);
       popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
       Sound.combo(this.combo, val >= 1024);
       if (this.combo >= 2) popText(this, { x: p.x, y: p.y + 2.2, z: p.z }, `${this.combo}連鎖！ スコア×${this.combo}`, this.combo >= 5 ? '#ff7ad9' : '#ffe14a', Math.min(44, 22 + this.combo * 3));
@@ -1733,7 +1767,7 @@ function updateMainHud(power) {
   $('clock').innerHTML = `⏱ ${mm(matchTime)}` + (nx ? `<span>　次：${nx.name} まで ${mm(Math.max(0, nx.at - matchTime))}</span>` : '');
   $('maxv').textContent = '最大 ' + (player.maxValue || '-');
   $('sent').textContent = player.sent;
-  $('blockStock').innerHTML = Array.from({ length: BLOCK_STOCK_MAX }, (_, k) => k < player.blockStock ? '<span style="color:#ff6a5a">■</span>' : '<span style="color:#445">□</span>').join('') + `<span style="font-size:13px;color:#ccd;letter-spacing:0"> ${player.blockStock}/${BLOCK_STOCK_MAX}</span>`;
+  $('blockStock').innerHTML = Array.from({ length: BLOCK_STOCK_MAX }, (_, k) => k < player.blockStock - soulPending ? '<span style="color:#ff6a5a">■</span>' : '<span style="color:#445">□</span>').join('') + `<span style="font-size:13px;color:#ccd;letter-spacing:0"> ${Math.max(0, player.blockStock - soulPending)}/${BLOCK_STOCK_MAX}</span>`;
   const mate = fields.find(x => x.team === player.team && x !== player && !x.over);
   const bm = $('btnMode'), help = player.helpMode && !!mate;
   bm.textContent = help ? '援護' : '攻撃'; bm.classList.toggle('help', help);
@@ -1832,7 +1866,7 @@ function render(dt) {
 let manualOpen = false;
 $('ruleText').textContent = GARBAGE_RULE === 'erase'
   ? 'おじゃまはほかのサイコロと合体しません。すぐ隣で「おじゃまの数字以上」の合体が起きると消えます。'
-  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中でも、ぶつかれば合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアも入りません。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
+  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中でも、ぶつかれば合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアは普通の合体の4分の1だけ入ります。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
 function openManual() { manualOpen = true; charging = false; $('manual').style.display = 'flex'; }
 function closeManual() { manualOpen = false; $('manual').style.display = 'none'; Sound.init(); }
 $('btnStart').onclick = closeManual;
