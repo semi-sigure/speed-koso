@@ -160,7 +160,7 @@
 <div id="manual"><div class="mbox">
   <h2>スピードこそが重要だ　説明書</h2>
   <div class="cols">
-  <section><h3>目的</h3><p>いつもの4人でオンライン対戦。2対2のチーム戦です（空いた席はCPU。ロビーで「空いた席：なし」にすると1対1や2対1もできます）。サイコロを撃って同じ数字同士をぶつけて合体させ、相手におじゃまを送ります。相手チームを2人とも脱落させたら勝ちです。</p>
+  <section><h3>目的</h3><p>いつもの4人でオンライン対戦。2対2のチーム戦です（空いた席はCPU。ロビーで「空いた席：なし」にすると1対1や2対1もできます）。CPUの強さはロビーで4段階から選べます。弱い：同じ数字を狙うだけ／普通：＋おじゃま同士を押してくっつけて消す／強い：＋大きい数字を優先して寄せる／最強：＋カーブや壁ぞいで邪魔なサイコロをよけて狙う。サイコロを撃って同じ数字同士をぶつけて合体させ、相手におじゃまを送ります。相手チームを2人とも脱落させたら勝ちです。</p>
   <h3>操作</h3><table>
     <tr><td>マウス</td><td>左右に狙う</td></tr>
     <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約0.25秒でマックス）。ためなくても奥まで届く</td></tr>
@@ -197,7 +197,7 @@
     <div class="team t1"><h3>赤チーム</h3><div class="seat" data-seat="2"></div><div class="seat" data-seat="3"></div></div>
   </div>
   <p id="lobbyMsg"></p>
-  <div class="lbtns"><button id="btnFill">空いた席：CPU</button><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnManual2">？ 説明書</button></div>
+  <div class="lbtns"><button id="btnFill">空いた席：CPU</button><button id="btnLevel">CPU：強い</button><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnManual2">？ 説明書</button></div>
   <p id="connMsg">サーバーにつないでいます…（しばらく使われていないと、起動に1分ほどかかります）</p>
 </div></div>
 <div id="quit"><div class="box"><h2>ゲームをやめますか？</h2><p id="quitMsg"></p><div class="qbtns"><button id="btnQuitNo">続ける</button><button id="btnQuitYes">やめる</button></div></div></div>
@@ -1151,51 +1151,90 @@ class Field {
   }
 
   // ---- CPU ----
+  // 強さ：1 弱い／2 普通（＋おじゃまを消す）／3 強い（＋大きい数字をくっつける）／4 最強（＋カーブや端で位置を合わせる）
   think() {
     this.thinkT -= STEP;
     if (this.thinkT > 0 || this.over || this.pending || !this.ghost) return;
-    if (this.weak) return this.thinkWeak();
-    this.thinkT = 0.25 + Math.random() * 0.25; // 強いCPU：撃つ間隔を短く
+    const lv = this.cpuLevel || 3;
+    if (lv <= 1) return this.thinkWeak();
+    this.thinkT = lv === 2 ? rand(0.6, 1.0) : lv === 3 ? rand(0.35, 0.6) : rand(0.25, 0.45);
+    const err = lv === 2 ? 0.35 : lv === 3 ? 0.15 : 0.05; // 狙いのぶれ
     const spec = this.shownSpec(0), s = specSize(spec);
     const live = this.dice.filter(d => d.alive && d.age > 0.5);
     const lim = AIM_LIM - 0.05, clamp = x => Math.max(-lim, Math.min(lim, x));
     const pos = d => d.body.translation();
-    // まっすぐ撃ったとき、途中に別のサイコロがあるか
-    const blocked = (tx, tz, self) => live.some(d => d !== self && Math.abs(pos(d).x - tx) < (s + d.size) / 2 - 0.05 && pos(d).z > tz + 0.3 && pos(d).z < LAUNCH_Z - 0.5);
+    const len = LAUNCH_Z - this.farZ;
+    const go = (x, power, shot) => this.aimAt(clamp(x + rand(-err, err)), power, shot, 0.12);
+    // 道すじ（ストレート／カーブ。カーブは壁に当たると壁ぞいに進む）の上に、ほかのサイコロがあるか
+    const pathX = (x0, shot, t) => { const wl = HALF_W - s / 2; return Math.max(-wl, Math.min(wl, x0 + curveOffset(shot, t))); };
+    const blockedPath = (x0, shot, tz, self) => {
+      const tEnd = (LAUNCH_Z - tz) / len;
+      return live.some(d => {
+        if (d === self) return false;
+        const q = pos(d), t = (LAUNCH_Z - q.z) / len;
+        if (t < 0.03 || t > tEnd - 0.04) return false;
+        return Math.abs(pathX(x0, shot, t) - q.x) < (s + d.size) / 2 - 0.05;
+      });
+    };
+    // q（目標の位置）に当てる打ち方を探す。最強はカーブや壁ぞいも使う
+    const route = (qx, qz, self) => {
+      if (!blockedPath(qx, 'straight', qz, self)) return { x: qx, shot: 'straight', ok: true };
+      if (lv >= 4) {
+        const t = (LAUNCH_Z - qz) / len;
+        for (const shot of ['curveL', 'curveR']) {
+          for (const dx of [0, -0.3, 0.3, -0.6, 0.6]) {
+            const x0 = clamp(qx - curveOffset(shot, t) + dx);
+            if (Math.abs(pathX(x0, shot, t) - qx) < 0.35 && !blockedPath(x0, shot, qz, self)) return { x: x0, shot, ok: true };
+          }
+        }
+      }
+      // 普通・強い：だいたいの回り込み
+      return { x: qx + (qx > 0 ? -1.6 : 1.6), shot: qx > 0 ? 'curveR' : 'curveL', ok: false };
+    };
     // ピンチ：赤エリア近くのサイコロを一番強く押し返す（危ないものから）
     const danger = live.filter(d => pos(d).z > RED_Z - 1.0).sort((a, b) => b.dangerT - a.dangerT || pos(b).z - pos(a).z)[0];
-    if (danger && Math.abs(pos(danger).z - LAUNCH_Z) > 1.0) { this.aimAt(clamp(pos(danger).x), 1, 'straight', 0.12); return; }
+    if (danger && Math.abs(pos(danger).z - LAUNCH_Z) > 1.0) { go(pos(danger).x, 1, 'straight'); return; }
     // 消えないサイコロ：奥の端に寄せて置く
-    if (spec.kind === 'block') { this.aimAt(Math.random() < 0.5 ? -lim : lim, 0, 'straight', 0.12); return; }
-    // 同じ数字の候補に点数をつけて、一番よいものを狙う
-    let best = null, bestScore = -1;
+    if (spec.kind === 'block') { go(Math.random() < 0.5 ? -lim : lim, 0, 'straight'); return; }
+    const cands = []; // { sc, x, power, shot }
+    const add = (sc, d, offX, power) => { const q = pos(d), r = route(q.x + offX, q.z, d); cands.push({ sc: sc - (r.ok ? 0 : lv >= 4 ? 25 : 12), x: r.x, power, shot: r.shot }); };
+    // ①同じ数字に当てて合体
     for (const d of live) {
-      if (d.kind !== 'num' || d.garbage || d.value !== spec.value) continue;
+      if (d.kind !== 'num' || d.garbage || spec.kind !== 'num' || d.value !== spec.value) continue;
       const q = pos(d);
-      let sc = Math.log2(d.value) * 2;
-      // 合体したあとさらに隣で合体できる（連鎖）なら高く
-      if (live.some(e => e !== d && e.kind === 'num' && !e.garbage && e.value === d.value * 2 && Math.hypot(pos(e).x - q.x, pos(e).z - q.z) < 3)) sc += 12;
-      // 消せるおじゃまが隣にあれば高く（消去ルールのとき）
-      if (GARBAGE_RULE === 'erase' && live.some(e => e.garbage && e.kind === 'num' && e.value <= d.value * 2 && Math.hypot(pos(e).x - q.x, pos(e).z - q.z) < (d.size + e.size) / 2 + 0.5)) sc += 8;
-      // 手前にあるものは早く片付けたい
-      sc += Math.max(0, q.z - this.farZ) * 0.3;
-      if (blocked(q.x, q.z, d)) sc -= 20;
-      if (sc > bestScore) { bestScore = sc; best = d; }
+      let sc = Math.log2(d.value) * (lv >= 3 ? 3 : 1.5) + Math.max(0, q.z - this.farZ) * 0.3;
+      if (lv >= 3 && live.some(e => e !== d && e.kind === 'num' && !e.garbage && e.value === d.value * 2 && Math.hypot(pos(e).x - q.x, pos(e).z - q.z) < 3)) sc += 12; // 連鎖
+      add(sc, d, 0, 0);
     }
-    if (best && bestScore > -5) { this.aimAt(clamp(pos(best).x), 0, 'straight', 0.12); return; }
-    if (best) {
-      // まっすぐは邪魔されるので、カーブで回り込む
-      const q = pos(best);
-      this.aimAt(clamp(q.x + (q.x > 0 ? -1.6 : 1.6)), 0.2, q.x > 0 ? 'curveR' : 'curveL', 0.12); return;
-    }
-    // 合わせる相手がいない：同じ数字が少ない列（空いている列）に、奥まで置く
+    // ②（普通以上）おじゃま同士を押してくっつけて消す
+    // ③（強い以上）離れている大きい同じ数字を押してくっつける
+    const pushPairs = (filter, base, mul) => {
+      const ds = live.filter(filter);
+      for (const a of ds) for (const b of ds) {
+        if (a === b || a.value !== b.value || a.kind !== 'num' || b.kind !== 'num') continue;
+        const qa = pos(a), qb = pos(b), dz = qa.z - qb.z, dx = qb.x - qa.x; // a（手前）を b（奥）へ押す
+        if (dz < 0.3 || dz > 5 || Math.abs(dx) > 2.5) continue;
+        if (Math.hypot(dx, dz) < (a.size + b.size) / 2 + 0.15) continue; // もうくっついている
+        const off = Math.max(-0.45, Math.min(0.45, -dx * 0.3)) * (a.size / 1.1); // 反対側に当てて b の方へはじく
+        add(base + Math.log2(a.value) * mul - dz * 0.5, a, off, 0.45);
+      }
+    };
+    if (lv >= 2) pushPairs(d => d.garbage, 14, 1);
+    if (lv >= 3) pushPairs(d => !d.garbage && d.kind === 'num' && d.value >= 32, 6, 2.5);
+    const best = cands.sort((a, b) => b.sc - a.sc)[0];
+    if (best && best.sc > -8) { go(best.x, best.power, best.shot); return; }
+    // 合わせる相手がいない：置き場所を決める
     const lanes = [-lim, -lim / 2, 0, lim / 2, lim];
     const crowd = x => live.filter(d => Math.abs(pos(d).x - x) < 1.2 && pos(d).z > this.farZ + 2).length;
-    // 次のサイコロと同じ数字の近くに置いておくと、次で合体しやすい
     const nextV = this.shownSpec(1).value;
-    const near = live.find(d => d.kind === 'num' && !d.garbage && (d.value === spec.value * 2 || d.value === nextV));
-    const x = near && Math.random() < 0.5 ? clamp(pos(near).x + (Math.random() < 0.5 ? -0.9 : 0.9)) : lanes.reduce((a, b) => (crowd(b) < crowd(a) ? b : a));
-    this.aimAt(x, 0, 'straight', 0.12);
+    // 強い以上：倍の数字や次と同じ数字の隣に置いて、次で合体しやすくする（最強は道すじを選んで確実に）
+    const near = lv >= 3 && live.filter(d => d.kind === 'num' && !d.garbage && (d.value === spec.value * 2 || d.value === nextV)).sort((a, b) => b.value - a.value)[0];
+    if (near) {
+      const q = pos(near), side = q.x > 0 ? -1 : 1, tx = q.x + side * ((near.size + s) / 2 + 0.05);
+      const r = lv >= 4 ? route(tx, q.z + 0.6, null) : { x: tx, shot: 'straight' };
+      go(r.x, 0, r.shot); return;
+    }
+    go(lanes.reduce((a, b) => (crowd(b) < crowd(a) ? b : a)), 0, 'straight');
   }
   // 以前の弱いCPU（比較用）
   thinkWeak() {
@@ -1355,6 +1394,7 @@ const net = {
 
 // ====== 4人そろえる ======
 let fields = [], player = null, ended = true, gameOn = false;
+const CPU_LEVELS = ['', '弱い', '普通', '強い', '最強'];
 const TARGETS = [2, 3, 0, 1]; // おじゃまの送り先は固定（相手が脱落したら残っている方へ）
 
 // 1人同士：脱落があって1対1になったとき（最初から1対1の試合は除く）
@@ -1430,7 +1470,7 @@ function startGame(m) {
   player = null;
   const order = [mySeat, ...[0, 1, 2, 3].filter(i => i !== mySeat).sort((a, b) => ((a < 2 ? 0 : 1) !== myTeam) - ((b < 2 ? 0 : 1) !== myTeam) || a - b)];
   const infos = m.seats.map((x, i) => ({
-    name: x.kind === 'human' ? memberName(x.member) : x.kind === 'cpu' ? `CPU${++cpuNo}` : '空席', empty: x.kind === 'none',
+    name: x.kind === 'human' ? memberName(x.member) : x.kind === 'cpu' ? `CPU${++cpuNo}（${CPU_LEVELS[m.cpuLevel || 3]}）` : '空席', empty: x.kind === 'none', cpuLevel: m.cpuLevel || 3,
     team: i < 2 ? 0 : 1, member: x.kind === 'human' ? x.member : null,
     isPlayer: i === mySeat, local: i === mySeat || (x.kind === 'cpu' && cpuHost === myMember),
   }));
@@ -1512,12 +1552,15 @@ function renderLobby() {
   $('btnStartGame').disabled = !seated || playing;
   $('btnShuffle').disabled = !myMember || playing;
   $('btnFill').disabled = !myMember || playing;
+  const lvl = (lobby && lobby.cpuLevel) || 3;
+  $('btnLevel').textContent = 'CPU：' + CPU_LEVELS[lvl]; $('btnLevel').disabled = !myMember || playing || !fill;
   $('lobbyMsg').textContent = playing ? '試合中です。終わるとここに戻ります。'
     : !myMember ? 'まず自分の名前を選んでください'
     : !seated ? '青か赤の席をクリックして座ってください'
     : fill ? '準備ができたら「開始」。空いている席はCPUが入ります' : '準備ができたら「開始」。空いている席は空席のまま（1対1・2対1）';
 }
 $('btnShuffle').onclick = () => net.send({ t: 'shuffle' });
+$('btnLevel').onclick = () => net.send({ t: 'opt', cpuLevel: ((lobby && lobby.cpuLevel) || 3) % 4 + 1 });
 $('btnFill').onclick = () => net.send({ t: 'opt', fillCpu: !(lobby && lobby.fillCpu !== false) });
 $('btnMode').onclick = e => { toggleHelp(); e.currentTarget.blur(); };
 // ====== Escでゲームをやめる ======

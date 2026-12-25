@@ -37,8 +37,8 @@ let seats = [null, null, null, null]; // ロビーの席（メンバーid）
 let game = null;                    // 試合中の情報
 
 const online = () => [...conns.values()].map(c => c.member).filter(Boolean);
-let fillCpu = true; // 空いた席をCPUで埋めるか（オフなら1対1・2対1もできる）
-const lobbyState = () => ({ t: 'lobby', phase: game ? 'game' : 'lobby', seats, fillCpu, online: online(), game: game && { seats: game.seats } });
+let fillCpu = true, cpuLevel = 3; // cpuLevel：1弱い〜4最強 // 空いた席をCPUで埋めるか（オフなら1対1・2対1もできる）
+const lobbyState = () => ({ t: 'lobby', phase: game ? 'game' : 'lobby', seats, fillCpu, cpuLevel, online: online(), game: game && { seats: game.seats } });
 function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
 function broadcast(msg, except) { const s = JSON.stringify(msg); for (const ws of conns.keys()) if (ws !== except && ws.readyState === 1) ws.send(s); }
 const sendLobby = () => broadcast(lobbyState());
@@ -46,7 +46,7 @@ const sendLobby = () => broadcast(lobbyState());
 function startGame(starter) {
   const gs = seats.map(m => (m ? { kind: 'human', member: m } : fillCpu ? { kind: 'cpu' } : { kind: 'none' }));
   game = { seats: gs, cpuHost: starter, out: gs.map(x => x.kind === 'none'), startAt: Date.now(), evIdx: 0 };
-  broadcast({ t: 'start', seats: gs, cpuHost: starter });
+  broadcast({ t: 'start', seats: gs, cpuHost: starter, cpuLevel });
   game.timer = setInterval(() => {
     if (!game) return;
     const time = (Date.now() - game.startAt) / 1000;
@@ -98,7 +98,7 @@ wss.on('connection', ws => {
         seats[m.seat] = c.member;
         sendLobby(); break;
       }
-      case 'opt': { if (game) return; fillCpu = !!m.fillCpu; sendLobby(); break; }
+      case 'opt': { if (game) return; if ('fillCpu' in m) fillCpu = !!m.fillCpu; if ([1, 2, 3, 4].includes(m.cpuLevel)) cpuLevel = m.cpuLevel; sendLobby(); break; }
       case 'stand': { if (game) return; seats = seats.map(s => (s === c.member ? null : s)); sendLobby(); break; }
       case 'shuffle': { // 座っている人をランダムに分ける
         if (game) return;
