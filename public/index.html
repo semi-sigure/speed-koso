@@ -181,7 +181,7 @@
   <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、スペースで好きなタイミングに相手へすぐ落とすか、次に撃ったときに自動で送られます。Eで援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります（味方が脱落したら攻撃ストックに回る）。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、相手に黒い✕の「消えないサイコロ」（合体も消去もできない）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
-  <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個</p>
+  <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
   <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。撃つサイコロにおじゃまが混じることはありません。</p></section>
   </div>
   <div class="players" id="manualPlayers"></div>
@@ -306,7 +306,7 @@ const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 const EVENTS = [
   { at: 60,  name: '2の雨（10秒）', run: f => { f.rainT = 10; } },
   { at: 120, name: '全員 ×8（20発）', run: f => { f.buffs[8] = (f.buffs[8] || 0) + 20; } },
-  { at: 180, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096); } },
+  { at: 180, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096, true); } },
 ];
 const RAIN_EVERY = 0.3; // 2の雨：この秒数ごとに1個
 const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : BLOCK_SIZE) : sizeFor(sp.value);
@@ -719,7 +719,7 @@ class Field {
 
   // ---- サイコロ ----
   createDie(spec, pos, vel, opts = {}) {
-    const d = { uid: ++this.uidSeq, kind: spec.kind, value: spec.value || 0, big: !!spec.big, garbage: !!opts.garbage || spec.kind === 'block', age: 0, dangerT: 0, alive: true, shot: opts.shot || null, shotT: 0 };
+    const d = { uid: ++this.uidSeq, kind: spec.kind, value: spec.value || 0, big: !!spec.big, garbage: !!opts.garbage || spec.kind === 'block', age: 0, dangerT: 0, alive: true, shot: opts.shot || null, shotT: 0, airLock: !!opts.airLock };
     d.size = specSize(d);
     const bd = RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
       .setLinvel(vel.x, vel.y, vel.z).setCcdEnabled(true).setLinearDamping(0.15).setAngularDamping(0.3);
@@ -842,19 +842,16 @@ class Field {
       if (this.isPlayer && to && sentList.length) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${fmtList(sentList)} → ${to.name}`, '#ffcf4a', 24), 150);
     }
   }
-  // 'merge' のとき：着地して止まった同じ数字のおじゃま同士が触れていたら合体（落ちている途中は合体しない）
-  mergeLandedGarbage() {
-    if (GARBAGE_RULE !== 'merge') return;
-    const landed = this.dice.filter(d => {
-      if (!d.alive || !d.garbage || d.kind !== 'num' || d.age < 0.6) return false;
+  // 3分イベントの大きいサイコロ：落ちている途中は合体しない。着地したら、触れている同じ数字と合体
+  landAirLocked() {
+    for (const d of this.dice) {
+      if (!d.alive || !d.airLock || d.age < 0.6) continue;
       const v = d.body.linvel(), q = d.body.translation();
-      return Math.abs(v.y) < 0.5 && q.y < d.size * 0.75;
-    });
-    for (let i = 0; i < landed.length; i++) for (let j = i + 1; j < landed.length; j++) {
-      const a = landed[i], b = landed[j];
-      if (!a.alive || !b.alive || a.value !== b.value) continue;
-      const pa = a.body.translation(), pb = b.body.translation();
-      if (Math.hypot(pa.x - pb.x, pa.z - pb.z) < a.size * 1.02) this.mergePair(a, b);
+      if (Math.abs(v.y) >= 0.5 || q.y >= d.size * 0.75) continue;
+      d.airLock = false;
+      const o = this.dice.find(e => e !== d && e.alive && !e.airLock && !e.garbage && e.kind === 'num' && e.value === d.value &&
+        Math.hypot(e.body.translation().x - q.x, e.body.translation().z - q.z) < d.size * 1.02);
+      if (o) this.mergePair(d, o);
     }
   }
   handleCollisions() {
@@ -865,9 +862,10 @@ class Field {
       const a = this.h2d.get(h1), b = this.h2d.get(h2);
       if (a && b) { a.guided = false; b.guided = false; }
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
+      if (a.airLock || b.airLock) continue; // 3分イベントのサイコロは着地するまで合体しない
       if (a.garbage || b.garbage) {
-        // 'merge' のときだけ、同じ数字のおじゃま同士は合体できる（消えないおじゃま✕は除く）
-        continue; // おじゃま同士の合体は、着地してから（mergeLandedGarbage）
+        // 'merge' のときだけ、同じ数字のおじゃま同士は合体できる（空中でも。消えないおじゃま✕は除く）
+        if (GARBAGE_RULE !== 'merge' || !a.garbage || !b.garbage || a.kind !== 'num' || b.kind !== 'num' || a.value !== b.value) continue;
       }
       if (!(a.kind === 'wild' || b.kind === 'wild' || a.value === b.value)) continue;
       used.add(a); used.add(b);
@@ -1009,12 +1007,12 @@ class Field {
   }
 
   // 普通のサイコロを空から降らせる（赤いエリアには落とさない）
-  dropNumber(v) {
+  dropNumber(v, airLock = false) {
     const s = sizeFor(v);
     const x = rand(-1, 1) * (HALF_W - s / 2 - 0.1);
     const z = rand(this.farZ + s / 2 + 0.2, RED_Z - 1.5 - s / 2);
     this.createDie({ kind: 'num', value: v }, { x, y: 4 + Math.random() * 2, z }, { x: 0, y: 0, z: 0 },
-      { angvel: { x: rand(-3, 3), y: rand(-3, 3), z: rand(-3, 3) } });
+      { angvel: { x: rand(-3, 3), y: rand(-3, 3), z: rand(-3, 3) }, airLock });
   }
 
   // ---- 終盤：1人になったら／1人同士になったら ----
@@ -1116,7 +1114,7 @@ class Field {
       if (dv > 0.5) d.body.setLinvel({ x: v0.x + (v1.x - v0.x) * RED_HIT_SCALE, y: v0.y + (v1.y - v0.y) * RED_HIT_SCALE, z: v0.z + (v1.z - v0.z) * RED_HIT_SCALE }, true);
     }
     this.handleCollisions();
-    this.mergeLandedGarbage();
+    this.landAirLocked();
     if (this.turn.active) { this.turn.quiet += STEP; if (this.turn.quiet > 1.2) this.endTurn(); }
     this.comboQuiet += STEP; if (this.comboQuiet > 1.0) this.combo = 0;
     let k3 = 0;
@@ -1760,7 +1758,7 @@ function render(dt) {
 let manualOpen = false;
 $('ruleText').textContent = GARBAGE_RULE === 'erase'
   ? 'おじゃまはほかのサイコロと合体しません。すぐ隣で「おじゃまの数字以上」の合体が起きると消えます。'
-  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中は合体せず、着地してから合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアも入りません。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
+  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中でも、ぶつかれば合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアも入りません。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
 function openManual() { manualOpen = true; charging = false; $('manual').style.display = 'flex'; }
 function closeManual() { manualOpen = false; $('manual').style.display = 'none'; Sound.init(); }
 $('btnStart').onclick = closeManual;
