@@ -193,7 +193,7 @@
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、黒い✕の「消えないサイコロ」（合体も消去もできない）が手元にストックされます（最大3個。いっぱいのときは増えません）。スペースで1個ずつ相手に送れて、相手の一番手前（赤いエリアのすぐ外）のどこかにすぐ落ちます。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
-  <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。撃つサイコロにおじゃまが混じることはありません。</p></section>
+  <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。2対2で始まった試合が1対1になったときは、撃つサイコロもときどき（15%）消えないサイコロになります。</p></section>
   </div>
   <div class="players" id="manualPlayers"></div>
   <button id="btnStart">閉じる</button>
@@ -313,6 +313,7 @@ const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
 const GARBAGE_SCORE_RATE = 0; // おじゃま同士の合体はスコアなし
+const DUEL_SHOT_BLOCK_RATE = 0.15; // 2対2→1対1のとき、撃つサイコロが消えないサイコロになる確率
 const BLOCK_STOCK_MAX = 3; // 消えないサイコロのストック上限
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 // 時間イベント（全員のフィールドで同時に起きる）
@@ -937,7 +938,8 @@ class Field {
     for (const k of lock.keys) if (this.buffs[k]) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
     this.lock = null;
     this.queue.shift();
-    this.queue.push(randomSpec());
+    // 2対2で始まって最後に1対1になったら、撃つサイコロにときどき消えないサイコロが混じる
+    this.queue.push(isDuel() && fields.filter(f => !f.empty).length === 4 && Math.random() < DUEL_SHOT_BLOCK_RATE ? { kind: 'block' } : randomSpec());
     const shotSpec = spec.kind === 'num' ? { kind: 'num', value: spec.value * mult } : spec;
     const k = Math.sqrt(this.L / TUNED_L); // ステージが伸びても奥まで届くように
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
