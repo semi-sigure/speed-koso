@@ -189,7 +189,7 @@
   <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまができます（半分の確率で1個、残りは2〜4個に分かれる）。そのとき自分に向かっているおじゃまがあれば、先にそれを打ち消します（相殺）。</p>
   <p id="ruleText"></p>
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
-  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、次に撃ったときに自動で相手へ送られます。Eで援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります（味方が脱落したら攻撃ストックに回る）。</p>
+  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、次に撃ったときに自動で相手へ送られます。Eで援護に切り替えている間に作ったおじゃまは、その時点で味方に向かっているおじゃまを1個ずつ消します。消すものがない分（あふれた分）は攻撃ストックに回ります。援護用にためておくことはありません。消えないサイコロは、攻撃・援護どちらのときでもスペースで送れます。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、黒い✕の「消えないサイコロ」（合体も消去もできない）が手元にストックされます（最大3個。いっぱいのときは増えません）。スペースで1個ずつ相手に送れて、相手の一番手前（赤いエリアのすぐ外）のどこかにすぐ落ちます。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
@@ -878,7 +878,8 @@ class Field {
           this.incoming.splice(this.incoming.indexOf(big), 1);
           cancelList.push(big.value);
         } else if (this.isPlayer && this.helpMode && mateOf(this)) {
-          this.helpStock.push(gv); helpList.push(gv);     // 援護ストック（使うまで残る）
+          // 援護：味方に向かっているおじゃまをその場で1個消す。消すものがなければ攻撃に回す（ためておかない）
+          if (helpMate(this)) helpList.push(gv); else { this.attackStock.push(gv); stockList.push(gv); }
         } else if (this.isPlayer) {
           this.attackStock.push(gv); stockList.push(gv);  // 攻撃ストック（撃つと自動で送る）
         } else {
@@ -886,7 +887,7 @@ class Field {
           to = sendGarbage(this, gv) || to;
         }
       }
-      if (this.isPlayer && helpList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `援護ストック +${fmtList(helpList)}`, '#8affc1', 24);
+      if (this.isPlayer && helpList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `援護！ 味方のおじゃまを${helpList.length}個消した`, '#8affc1', 24);
       if (this.isPlayer && stockList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `攻撃ストック +${fmtList(stockList)}`, '#ffcf4a', 24);
       if (this.isPlayer && cancelList.length) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺（${fmtList(cancelList)}）`, '#7fd8ff', 22);
       if (this.isPlayer && to && sentList.length) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${fmtList(sentList)} → ${to.name}`, '#ffcf4a', 24), 150);
@@ -1773,7 +1774,7 @@ function updateMainHud(power) {
   const mate = fields.find(x => x.team === player.team && x !== player && !x.over);
   const bm = $('btnMode'), help = player.helpMode && !!mate;
   bm.textContent = help ? '援護' : '攻撃'; bm.classList.toggle('help', help);
-  $('modeSub').textContent = player.helpMode && !mate ? '味方がいないので攻撃' : help ? '作ったおじゃまを援護ストックへ' : '作ったおじゃまを攻撃ストックへ';
+  $('modeSub').textContent = player.helpMode && !mate ? '味方がいないので攻撃' : help ? '味方のおじゃまを消す（余りは攻撃へ）' : '作ったおじゃまを攻撃ストックへ';
   $('stockA').innerHTML = player.attackStock.length ? `攻撃ストック ${fmtList(player.attackStock)}<small>撃つと自動で送る</small>` : '';
   $('stockH').textContent = player.helpStock.length ? `援護ストック ${fmtList(player.helpStock)}（味方に来たら自動で消す）` : '';
   const au = $('auto');
