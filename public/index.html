@@ -469,6 +469,16 @@ const Sound = (() => {
   function buff() { if (!ok()) return; const t = ac.currentTime; [72, 76, 79, 84, 88].forEach((m, i) => tone(midi(m), t + i * 0.06, 0.3, 'square', 0.07)); }
   function tilt() { if (!ok()) return; const t = ac.currentTime; tone(70, t, 1.0, 'sawtooth', 0.12, sfx, 40); noise(t, 0.8, 0.06, sfx, 200); }
   function out(mine) { if (!ok()) return; const t = ac.currentTime; [67, 63, 60, 55].forEach((m, i) => tone(midi(m - (mine ? 0 : 12)), t + i * 0.12, 0.25, 'square', mine ? 0.1 : 0.05)); }
+  // 大きいおじゃまを送ったとき：ヒューンと上がって、ドーンと落ちる。数字が大きいほど派手に
+  function bigSend(level) {
+    if (!ok()) return;
+    const t = ac.currentTime, lv = Math.max(1, Math.min(4, level));
+    tone(220, t, 0.35, 'sawtooth', 0.08 + 0.02 * lv, sfx, 1760);           // 打ち上げ
+    noise(t, 0.35, 0.06 + 0.02 * lv, sfx, 3000);
+    tone(110, t + 0.35, 0.6 + 0.1 * lv, 'sine', 0.45, sfx, 35);            // ドーン
+    noise(t + 0.35, 0.4, 0.12 + 0.03 * lv, sfx, 120);
+    [72, 79, 84, 91].slice(0, lv).forEach((m, i) => tone(midi(m), t + 0.4 + i * 0.07, 0.4, 'square', 0.06)); // ファンファーレ
+  }
   function win() { if (!ok()) return; const t = ac.currentTime; [72, 76, 79, 84, 79, 84, 88].forEach((m, i) => tone(midi(m), t + i * 0.11, 0.3, 'square', 0.09)); }
   function lose() { if (!ok()) return; const t = ac.currentTime; [67, 66, 65, 64, 60].forEach((m, i) => tone(midi(m), t + i * 0.18, 0.35, 'triangle', 0.12)); }
   // BGM：Am→F→C→G をくり返す、ベース＋アルペジオ＋ドラム
@@ -487,7 +497,7 @@ const Sound = (() => {
     if (i % 8 === 0) tone(150, t, 0.12, 'sine', 0.3, bgm, 50);
   }
   return {
-    init, combo, shot, thud, erase, buff, tilt, out, win, lose,
+    init, combo, shot, thud, bigSend, erase, buff, tilt, out, win, lose,
     get bgmOn() { return bgmOn; }, get seOn() { return seOn; },
     setBgm(v) { bgmOn = v; }, setSe(v) { seOn = v; },
   };
@@ -909,7 +919,10 @@ class Field {
     let to = null;
     for (const v of list) { this.sent++; to = sendGarbage(this, v, false, now) || to; }
     if (to) popText(this, { x: 0, y: 2.4, z: LAUNCH_Z - 4 }, `おじゃま ${fmtList(list)} → ${to.name}${now ? '（即落下！）' : ''}`, '#ffcf4a', now ? 30 : 24);
-    if (now) Sound.thud();
+    // 大きい数字（1024以上）のおじゃまを送るときは専用の効果音
+    const big = Math.max(...list);
+    if (big >= 1024) Sound.bigSend(Math.log2(big) - 9); // 1024→1、2048→2、4096→3、8192以上→4
+    else if (now) Sound.thud();
   }
   // 援護ストック：味方に向かっているおじゃまがあれば、1個ずつ消しに行く
   useHelpStock() {
