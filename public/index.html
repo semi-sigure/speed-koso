@@ -56,6 +56,7 @@
   .mini.target { border-color: #ff4a3a; box-shadow: inset 0 0 18px rgba(255,60,40,.35); }
   .mhead { position: absolute; top: 6px; left: 8px; right: 8px; display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; }
   .mname { padding: 1px 8px; border-radius: 6px; }
+  .mini.big .mhead { top: 140px; left: 12px; right: 12px; font-size: 16px; }
   .team0 { background: #2f6fd6; } .team1 { background: #c8413a; }
   .minfo { font-size: 12px; color: #ccd; text-shadow: 0 1px 2px #000; }
   .mwarn { position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 14px; font-weight: 900; color: #ff6a5a; text-shadow: 0 1px 3px #000; }
@@ -64,6 +65,11 @@
     font-size: 22px; font-weight: 900; color: #aaa; }
   #mainOut { position: fixed; flex-direction: column; font-size: 30px; }
   #mainOut small { font-size: 15px; color: #ccd; margin-top: 6px; }
+  .mout { flex-direction: column; font-size: 20px; } .mout small { font-size: 13px; color: #ccd; margin-top: 2px; }
+  body.watching #handL, body.watching #handR, body.watching #help, body.watching #powerWrap, body.watching #auto { display: none; }
+  #specBar { bottom: 14px; transform: translateX(-50%); background: rgba(20,22,28,.85); border: 1px solid #556; border-radius: 10px; padding: 8px 16px; font-size: 14px; font-weight: 800; white-space: nowrap; display: none; }
+  #specBar small { color: #aab; font-weight: 600; font-size: 12px; }
+  #btnWatch { display: none; }
   .pop { position: fixed; pointer-events: none; font-weight: 900; transform: translate(-50%,-50%); white-space: nowrap;
     text-shadow: 0 2px 4px rgba(0,0,0,.7); animation: pop 0.9s ease-out forwards; }
   @keyframes pop { 0% { opacity: 0; margin-top: 0; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -50px; } }
@@ -157,6 +163,7 @@
 <div id="auto"></div>
 <div id="powerWrap"><div id="power"></div></div>
 <div id="mainOut" class="hud">脱落…<small>味方を応援しよう</small></div>
+<div id="specBar" class="hud"></div>
 <div id="manual"><div class="mbox">
   <h2>スピードこそが重要だ　説明書</h2>
   <div class="cols">
@@ -197,7 +204,7 @@
     <div class="team t1"><h3>赤チーム</h3><div class="seat" data-seat="2"></div><div class="seat" data-seat="3"></div></div>
   </div>
   <p id="lobbyMsg"></p>
-  <div class="lbtns"><button id="btnFill">空いた席：CPU</button><button id="btnLevel">CPU：強い</button><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnManual2">？ 説明書</button></div>
+  <div class="lbtns"><button id="btnFill">空いた席：CPU</button><button id="btnLevel">CPU：強い</button><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnWatch" class="go">観戦する</button><button id="btnManual2">？ 説明書</button></div>
   <p id="connMsg">サーバーにつないでいます…（しばらく使われていないと、起動に1分ほどかかります）</p>
 </div></div>
 <div id="quit"><div class="box"><h2>ゲームをやめますか？</h2><p id="quitMsg"></p><div class="qbtns"><button id="btnQuitNo">続ける</button><button id="btnQuitYes">やめる</button></div></div></div>
@@ -541,6 +548,7 @@ function curveOffset(id, t) {
   return id === 'curveR' ? o : id === 'curveL' ? -o : 0;
 }
 const rand = (a, b) => a + Math.random() * (b - a);
+const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function randomSpec() {
   if (Math.random() < WILD_RATE) return { kind: 'wild' };
   const vals = [2, 2, 2, 4, 4, 4, 8, 8, 8, 16, 16, 32, 32, 64];
@@ -1345,7 +1353,7 @@ class Field {
   }
   makeHud() {
     const el = document.createElement('div'); el.className = 'mini';
-    el.innerHTML = `<div class="mhead"><span class="mname team${this.team}"><img class="ic mchar" src="${charSrc(this)}">${this.team === player.team ? '味方' : '相手'}　${this.name}</span><span class="minfo"></span></div>
+    el.innerHTML = `<div class="mhead"><span class="mname team${this.team}"><img class="ic mchar" src="${charSrc(this)}">${relLabel(this)}　${this.name}</span><span class="minfo"></span></div>
       <div class="mwarn"></div><div class="mtag"></div><div class="mout">脱落</div>`;
     document.body.appendChild(el);
     this.hud = { el, img: el.querySelector('.mchar'), info: el.querySelector('.minfo'), warn: el.querySelector('.mwarn'), tag: el.querySelector('.mtag'), out: el.querySelector('.mout') };
@@ -1354,6 +1362,7 @@ class Field {
     if (!this.hud) return;
     const r = rects[this.i];
     Object.assign(this.hud.el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+    this.hud.el.classList.toggle('big', viewOrder[0] === this.i); // 大きく表示中は、名前を左上のボタンの下へ
   }
   updateHud() {
     if (!this.hud) return;
@@ -1368,14 +1377,17 @@ class Field {
       if (this.worst > 0.05) w += `　危険 ${(DANGER_TIME - this.worst).toFixed(1)}秒`;
     }
     this.hud.warn.textContent = w;
-    this.hud.el.classList.toggle('target', player.target === this.i && !this.over);
-    this.hud.tag.textContent = player.target === this.i && !this.over ? 'あなたが狙い中' : '';
+    const aimed = !!player && !player.over && player.target === this.i && !this.over;
+    this.hud.el.classList.toggle('target', aimed);
+    this.hud.tag.textContent = aimed ? 'あなたが狙い中' : '';
     this.hud.out.style.display = this.over ? 'flex' : 'none';
-    if (this.empty) this.hud.out.textContent = '空席';
+    const ot = this.empty ? '空席' : `脱落<small>${this.outAt != null ? fmtTime(this.outAt) + ' に脱落' : ''}</small>`;
+    if (this.hud.outT !== ot) { this.hud.outT = ot; this.hud.out.innerHTML = ot; }
   }
 }
 
 // ====== ネット（サーバーとのやり取り） ======
+let spectating = false;
 let MEMBERS = [], myMember = null, mySeat = -1, lobby = null, cpuHost = null, winTeam = null;
 const memberName = id => (MEMBERS.find(m => m.id === id) || {}).name || id;
 const net = {
@@ -1396,6 +1408,7 @@ const CPU_LEVELS = ['', '弱い', '普通', '強い', '最強'];
 const TARGETS = [2, 3, 0, 1]; // おじゃまの送り先は固定（相手が脱落したら残っている方へ）
 
 // 1人同士：脱落があって1対1になったとき（最初から1対1の試合は除く）
+function relLabel(f) { return player ? (f.team === player.team ? '味方' : '相手') : (f.team === 0 ? '青' : '赤'); }
 function isDuel() { if (fields.filter(x => !x.empty).length <= 2) return false; const a = fields.filter(x => !x.over); return a.length === 2 && a[0].team !== a[1].team; }
 function enemiesOf(f) { return fields.filter(x => x.team !== f.team && !x.over); }
 function tiltTarget(from) {
@@ -1435,9 +1448,9 @@ function eliminate(f) {
   markOut(f);
   net.send({ t: 'out', seat: f.i });
 }
-function markOut(f) {
-  if (f.over) return;
-  f.over = true; f.incoming = [];
+function markOut(f, t) {
+  if (f.over) { if (t != null) f.outAt = t; return; }
+  f.over = true; f.incoming = []; f.outAt = t != null ? t : matchTime;
   popText(f, { x: 0, y: 1, z: 0 }, '脱落！', '#ff5a4a', 40);
   Sound.out(f.isPlayer);
   for (const x of fields) if (x.target === f.i) { const es = enemiesOf(x); if (es.length) x.target = es[0].i; }
@@ -1445,12 +1458,12 @@ function markOut(f) {
 function endGame(win) {
   winTeam = win;
   const mine = player && win === player.team;
-  setTimeout(() => (mine ? Sound.win() : Sound.lose()), 300);
+  setTimeout(() => (mine || !player ? Sound.win() : Sound.lose()), 300);
   ended = true; gameOn = false; charging = false;
-  $('overTitle').textContent = win < 0 ? '試合終了' : mine ? '勝利！' : '敗北…';
-  $('overTitle').style.color = mine ? '#ffcf4a' : '#ff5a4a';
-  $('overTable').innerHTML = '<tr><td></td><td>最大</td><td>送ったおじゃま</td><td>スコア</td></tr>' +
-    fields.filter(f => !f.empty).map(f => `<tr><td><img class="ic" src="${charSrc(f, f.team === win ? '_high' : '_low')}"> <b style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.name}</b></td><td>${f.maxValue || '-'}</td><td>${f.sent}</td><td>${f.score.toLocaleString()}</td></tr>`).join('');
+  $('overTitle').textContent = win < 0 ? '試合終了' : !player ? `${win === 0 ? '青' : '赤'}チームの勝ち` : mine ? '勝利！' : '敗北…';
+  $('overTitle').style.color = mine || (!player && win >= 0) ? '#ffcf4a' : '#ff5a4a';
+  $('overTable').innerHTML = '<tr><td></td><td>最大</td><td>送ったおじゃま</td><td>スコア</td><td>脱落</td></tr>' +
+    fields.filter(f => !f.empty).map(f => `<tr><td><img class="ic" src="${charSrc(f, f.team === win ? '_high' : '_low')}"> <b style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.name}</b></td><td>${f.maxValue || '-'}</td><td>${f.sent}</td><td>${f.score.toLocaleString()}</td><td>${f.over && f.outAt != null ? fmtTime(f.outAt) : '-'}</td></tr>`).join('');
   $('over').style.display = 'flex';
 }
 // 試合開始：席の情報からフィールドを作り直す
@@ -1459,18 +1472,20 @@ function startGame(m) {
   for (const p of particles) p.f.group.remove(p.m);
   particles = [];
   cpuHost = m.cpuHost;
-  mySeat = m.seats.findIndex(x => x.kind === 'human' && x.member === myMember);
-  if (mySeat < 0) return; // 自分は試合に入っていない
-  const myTeam = mySeat < 2 ? 0 : 1;
+  mySeat = m.watch ? -1 : m.seats.findIndex(x => x.kind === 'human' && x.member === myMember);
+  if (mySeat < 0 && !m.watch) return; // 自分は試合に入っていない（観戦は「観戦する」から）
+  spectating = !!m.watch;
+  const myTeam = mySeat < 0 ? 0 : mySeat < 2 ? 0 : 1;
   let cpuNo = 0;
   fields = [];
   // 自分→味方→相手の順に作る（小さい画面のチーム表示のため）
   player = null;
-  const order = [mySeat, ...[0, 1, 2, 3].filter(i => i !== mySeat).sort((a, b) => ((a < 2 ? 0 : 1) !== myTeam) - ((b < 2 ? 0 : 1) !== myTeam) || a - b)];
+  const first = mySeat >= 0 ? mySeat : m.seats.findIndex(x => x.kind !== 'none');
+  const order = [first, ...[0, 1, 2, 3].filter(i => i !== first).sort((a, b) => ((a < 2 ? 0 : 1) !== myTeam) - ((b < 2 ? 0 : 1) !== myTeam) || a - b)];
   const infos = m.seats.map((x, i) => ({
     name: x.kind === 'human' ? memberName(x.member) : x.kind === 'cpu' ? `CPU${++cpuNo}（${CPU_LEVELS[m.cpuLevel || 3]}）` : '空席', empty: x.kind === 'none', cpuLevel: m.cpuLevel || 3,
     team: i < 2 ? 0 : 1, member: x.kind === 'human' ? x.member : null,
-    isPlayer: i === mySeat, local: i === mySeat || (x.kind === 'cpu' && cpuHost === myMember),
+    isPlayer: i === mySeat, local: !m.watch && (i === mySeat || (x.kind === 'cpu' && cpuHost === myMember)),
   }));
   for (const i of order) {
     const f = new Field(i, infos[i]);
@@ -1480,8 +1495,12 @@ function startGame(m) {
   viewOrder = order;
   for (const f of fields) { f.reset(); f.target = TARGETS[f.i]; if (f.empty) f.over = true; }
   for (const f of fields) if (fields[f.target].empty) { const es = enemiesOf(f); if (es.length) f.target = es[0].i; }
-  ended = false; gameOn = true; charging = false; matchTime = 0; eventIdx = 0; winTeam = null; acc = 0;
+  ended = false; gameOn = true; charging = false; matchTime = m.time || 0; eventIdx = m.evIdx || 0; winTeam = null; acc = 0;
+  // 途中から観戦：もう脱落している人
+  if (m.out) m.out.forEach((o, i) => { if (o && fields[i] && !fields[i].empty) { fields[i].over = true; fields[i].outAt = m.outAt ? m.outAt[i] : null; } });
   $('over').style.display = 'none'; $('lobby').style.display = 'none';
+  $('me').style.display = player ? '' : 'none';
+  if (!player) { $('manualPlayers').innerHTML = ''; layout(); return; }
   $('meName').textContent = player.name;
   $('meTeam').textContent = player.team === 0 ? '青チーム' : '赤チーム';
   $('me').style.borderColor = player.team === 0 ? '#2f6fd6' : '#c8413a';
@@ -1514,7 +1533,7 @@ function onMessage(m) {
       popText(f, { x: 0, y: 2, z: 0 }, '床が傾いた！', '#ff8a7a', 32);
       break;
     }
-    case 'out': { const f = fields[m.seat]; if (f) markOut(f); break; }
+    case 'out': { const f = fields[m.seat]; if (f) markOut(f, m.time); break; }
     case 'tick': if (gameOn) matchTime = m.time; break;
     case 'ev': {
       if (!gameOn) break;
@@ -1548,11 +1567,13 @@ function renderLobby() {
   const seated = seats.includes(myMember);
   const playing = lobby && lobby.phase === 'game';
   $('btnStartGame').disabled = !seated || playing;
+  $('btnStartGame').style.display = playing ? 'none' : '';
+  $('btnWatch').style.display = playing ? 'inline-block' : 'none';
   $('btnShuffle').disabled = !myMember || playing;
   $('btnFill').disabled = !myMember || playing;
   const lvl = (lobby && lobby.cpuLevel) || 3;
   $('btnLevel').textContent = 'CPU：' + CPU_LEVELS[lvl]; $('btnLevel').disabled = !myMember || playing || !fill;
-  $('lobbyMsg').textContent = playing ? '試合中です。終わるとここに戻ります。'
+  $('lobbyMsg').textContent = playing ? '試合中です。「観戦する」で見られます。終わるとここに戻ります。'
     : !myMember ? 'まず自分の名前を選んでください'
     : !seated ? '青か赤の席をクリックして座ってください'
     : fill ? '準備ができたら「開始」。空いている席はCPUが入ります' : '準備ができたら「開始」。空いている席は空席のまま（1対1・2対1）';
@@ -1566,7 +1587,7 @@ let quitOpen = false;
 function openQuit() {
   quitOpen = true; charging = false;
   const host = fields.some(f => f.local && !f.isPlayer && !f.over);
-  $('quitMsg').innerHTML = (player.over ? 'ロビーに戻ります。' : 'この試合は<b>脱落扱い</b>になり、ロビーに戻ります。') +
+  $('quitMsg').innerHTML = !player ? '観戦をやめて、ロビーに戻ります。' : (player.over ? 'ロビーに戻ります。' : 'この試合は<b>脱落扱い</b>になり、ロビーに戻ります。') +
     (host ? '<br>あなたが受け持っているCPUも脱落します。' : '');
   $('quit').style.display = 'flex';
 }
@@ -1574,17 +1595,24 @@ function closeQuit() { quitOpen = false; $('quit').style.display = 'none'; }
 function quitGame() {
   closeQuit();
   for (const f of fields) if (f.local && !f.over) eliminate(f); // 自分（と受け持っているCPU）は脱落
-  gameOn = false; ended = true; charging = false;
+  gameOn = false; ended = true; charging = false; spectating = false;
   $('over').style.display = 'none'; $('lobby').style.display = 'flex';
   renderLobby();
 }
 $('btnQuitYes').onclick = quitGame;
 $('btnQuitNo').onclick = closeQuit;
+$('btnWatch').onclick = () => { Sound.init(); net.send({ t: 'watch' }); };
 $('btnStartGame').onclick = () => { Sound.init(); net.send({ t: 'start' }); };
 $('btnLobby').onclick = () => { $('over').style.display = 'none'; $('lobby').style.display = 'flex'; renderLobby(); };
 
 // ====== 表示の割り当て（左に自分、右に味方→相手） ======
 let viewOrder = [0, 1, 2, 3];
+const canSwitch = () => gameOn && !ended && (!player || player.over);
+function setMain(i) {
+  if (!fields[i] || fields[i].empty || viewOrder[0] === i) return;
+  viewOrder = [i, ...viewOrder.filter(x => x !== i)];
+  layout();
+}
 // ====== 入力 ======
 let charging = false, chargeStart = 0;
 const raycaster = new THREE.Raycaster();
@@ -1601,6 +1629,11 @@ canvas.addEventListener('mousemove', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
+  if (canSwitch() && !manualOpen && !quitOpen) { // 右の小さい画面をクリックで大きく表示
+    const k = viewOrder.slice(1).find(i => { const r = rects[i]; return r && e.clientX >= r.x && e.clientX < r.x + r.w && e.clientY >= r.y && e.clientY < r.y + r.h; });
+    if (k !== undefined) setMain(k);
+    return;
+  }
   if (!player || player.over || ended || manualOpen || quitOpen) return;
   if (e.button === 0) { charging = true; chargeStart = performance.now(); }
   if (e.button === 2) player.shotIdx = 0; // 右クリックでストレートに戻る
@@ -1616,10 +1649,11 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (manualOpen) closeManual();
     else if (quitOpen) closeQuit();
-    else if (gameOn && !ended && player) openQuit();
+    else if (gameOn && !ended) openQuit();
     return;
   }
   if (quitOpen) return;
+  if (canSwitch() && ['1', '2', '3', '4'].includes(e.key)) { setMain(+e.key - 1); return; }
   if (e.code === 'Space') { e.preventDefault(); if (player && !player.over && !ended) player.sendStock(true); return; }
   if (e.key === 'e' || e.key === 'E') { toggleHelp(); return; }
   const id = SHOT_KEYS[e.key.toLowerCase()];
@@ -1653,7 +1687,29 @@ function updateAim() {
 
 // ====== 自分のHUD ======
 function updateMainHud(power) {
-  if (!player) return;
+  const watching = gameOn && !ended && (!player || player.over);
+  document.body.classList.toggle('watching', !player || player.over);
+  const main = fields[viewOrder[0]], sb = $('specBar');
+  if (watching && main) {
+    const mainW = Math.round(innerWidth * 0.66);
+    sb.style.left = (mainW / 2) + 'px'; sb.style.display = 'block';
+    sb.innerHTML = `${player ? '脱落中' : '観戦中'}：<span style="color:${main.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${main.name}</span>${main.over ? '（脱落）' : ''}　<small>右の画面をクリック／1〜4キーで切り替え　Escで${player ? 'やめる' : 'ロビーへ'}</small>`;
+  } else sb.style.display = 'none';
+  if (!player) {
+    $('mainOut').style.display = 'none';
+    if (!main) return;
+    $('score').textContent = main.score.toLocaleString(); $('maxv').textContent = '最大 ' + (main.maxValue || '-');
+    const nx = EVENTS[eventIdx];
+    $('clock').innerHTML = `⏱ ${fmtTime(matchTime)}` + (nx ? `<span>　次：${nx.name} まで ${fmtTime(Math.max(0, nx.at - matchTime))}</span>` : '');
+    for (const id of ['incoming', 'tilt', 'danger']) $(id).style.opacity = 0;
+    return;
+  }
+  if (player.over && viewOrder[0] !== player.i) { // 脱落して、ほかの人を大きく見ているとき
+    $('mainOut').style.display = 'none';
+    $('score').textContent = main.score.toLocaleString(); $('maxv').textContent = '最大 ' + (main.maxValue || '-');
+    for (const id of ['incoming', 'tilt', 'danger']) $(id).style.opacity = 0;
+    return;
+  }
   const ms = charSrc(player); if ($('meIcon').getAttribute('src') !== ms) $('meIcon').src = ms;
   $('score').textContent = player.score.toLocaleString();
   const mm = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -1691,6 +1747,7 @@ function updateMainHud(power) {
     dz.style.opacity = 1; dz.innerHTML = `<small>脱落まで</small>${(DANGER_TIME - player.worst).toFixed(1)} 秒`;
   } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
+  if (player.over) { const t = `脱落…<small>${player.outAt != null ? fmtTime(player.outAt) + ' に脱落　' : ''}右の画面をクリックで、ほかの人を大きく見られます</small>`; if ($('mainOut').dataset.t !== t) { $('mainOut').dataset.t = t; $('mainOut').innerHTML = t; } }
   {
     const r = rects[player.i], pt = x => { const v = new THREE.Vector3(player.ox + x, 0, LAUNCH_Z).project(player.camera); return { x: r.x + (v.x + 1) / 2 * r.w, y: r.y + (1 - v.y) / 2 * r.h }; };
     const L = pt(-HALF_W - 1.1), R = pt(HALF_W + 1.1), bottom = Math.max(10, innerHeight - L.y - 40) + 'px';

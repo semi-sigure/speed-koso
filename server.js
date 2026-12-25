@@ -45,7 +45,7 @@ const sendLobby = () => broadcast(lobbyState());
 
 function startGame(starter) {
   const gs = seats.map(m => (m ? { kind: 'human', member: m } : fillCpu ? { kind: 'cpu' } : { kind: 'none' }));
-  game = { seats: gs, cpuHost: starter, out: gs.map(x => x.kind === 'none'), startAt: Date.now(), evIdx: 0 };
+  game = { seats: gs, cpuHost: starter, cpuLevel, out: gs.map(x => x.kind === 'none'), outAt: [null, null, null, null], startAt: Date.now(), evIdx: 0 };
   broadcast({ t: 'start', seats: gs, cpuHost: starter, cpuLevel });
   game.timer = setInterval(() => {
     if (!game) return;
@@ -58,7 +58,8 @@ function startGame(starter) {
 function markOut(seat) {
   if (!game || game.out[seat]) return;
   game.out[seat] = true;
-  broadcast({ t: 'out', seat });
+  game.outAt[seat] = (Date.now() - game.startAt) / 1000;
+  broadcast({ t: 'out', seat, time: game.outAt[seat] });
   const alive = team => game.seats.some((s, i) => teamOf(i) === team && !game.out[i]);
   const a0 = alive(0), a1 = alive(1);
   if (!a0 || !a1) endGame(a0 ? 0 : 1);
@@ -97,6 +98,11 @@ wss.on('connection', ws => {
         seats = seats.map(s => (s === c.member ? null : s));
         seats[m.seat] = c.member;
         sendLobby(); break;
+      }
+      case 'watch': { // 観戦：今の試合の情報を送る
+        if (!game) return;
+        send(ws, { t: 'start', watch: true, seats: game.seats, cpuHost: game.cpuHost, cpuLevel: game.cpuLevel, time: (Date.now() - game.startAt) / 1000, evIdx: game.evIdx, out: game.out, outAt: game.outAt });
+        break;
       }
       case 'opt': { if (game) return; if ('fillCpu' in m) fillCpu = !!m.fillCpu; if ([1, 2, 3, 4].includes(m.cpuLevel)) cpuLevel = m.cpuLevel; sendLobby(); break; }
       case 'stand': { if (game) return; seats = seats.map(s => (s === c.member ? null : s)); sendLobby(); break; }
