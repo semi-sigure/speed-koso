@@ -184,7 +184,7 @@
   </table>
   <h3>サイコロ</h3><p>撃てるのは2〜64の12面体のサイコロ（小さい数字ほど出やすい）。右上の「いま／つぎ」で次に撃つ数字が分かります。数字が大きいほどサイコロも大きくなります。撃つ前の発射待ちのサイコロにも当たり判定があり、転がってきたサイコロを止めたり、横に押したりできます。</p>
   <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になり、周りのサイコロを弾きます。合体したサイコロは近くの同じ数字へ飛んでいき、1秒以内に続けて合体すると「連鎖」。連鎖するほど音が上がっていきます。</p>
-  <h3>スコア</h3><p>合体した数字×連鎖数がスコアになります（2連鎖目は×2、3連鎖目は×3…）。おじゃま同士の合体は4分の1だけ入ります。</p>
+  <h3>スコア</h3><p>合体した数字×連鎖数がスコアになります（2連鎖目は×2、3連鎖目は×3…）。おじゃま同士の合体ではスコアは入りません。</p>
   <h3>脱落</h3><p>手前の赤いラインを越えたサイコロがあると、動いていても止まっていても3秒で脱落です（ラインの奥に戻せばカウントは減ります）。赤いエリアの中では、ぶつかったときに受ける力が半分になります。Escでやめたときや、通信が切れたときも脱落です。</p></section>
   <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまができます（半分の確率で1個、残りは2〜4個に分かれる）。そのとき自分に向かっているおじゃまがあれば、先にそれを打ち消します（相殺）。</p>
   <p id="ruleText"></p>
@@ -312,7 +312,7 @@ const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12�
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
-const GARBAGE_SCORE_RATE = 0.25; // おじゃま同士の合体でもらえるスコア（普通の合体の何倍か）
+const GARBAGE_SCORE_RATE = 0; // おじゃま同士の合体はスコアなし
 const BLOCK_STOCK_MAX = 3; // 消えないサイコロのストック上限
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 // 時間イベント（全員のフィールドで同時に起きる）
@@ -860,7 +860,7 @@ class Field {
     }
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) {
-      if (fromGarbage) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `おじゃま合体 +${gain}`, '#aab', 18);
+      if (fromGarbage) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, 'おじゃま合体（スコアなし）', '#aab', 18);
       popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
       Sound.combo(this.combo, val >= 1024);
       if (this.combo >= 2) popText(this, { x: p.x, y: p.y + 2.2, z: p.z }, `${this.combo}連鎖！ スコア×${this.combo}`, this.combo >= 5 ? '#ff7ad9' : '#ffe14a', Math.min(44, 22 + this.combo * 3));
@@ -1866,7 +1866,7 @@ function render(dt) {
 let manualOpen = false;
 $('ruleText').textContent = GARBAGE_RULE === 'erase'
   ? 'おじゃまはほかのサイコロと合体しません。すぐ隣で「おじゃまの数字以上」の合体が起きると消えます。'
-  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中でも、ぶつかれば合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアは普通の合体の4分の1だけ入ります。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
+  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中でも、ぶつかれば合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアも入りません。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
 function openManual() { manualOpen = true; charging = false; $('manual').style.display = 'flex'; }
 function closeManual() { manualOpen = false; $('manual').style.display = 'none'; Sound.init(); }
 $('btnStart').onclick = closeManual;
