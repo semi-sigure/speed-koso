@@ -18,7 +18,9 @@
   #maxv { font-size: 13px; color: #aab; }
   #clock { font-size: 14px; font-weight: 800; color: #7fd8ff; margin-top: 2px; }
   #clock span { color: #aab; font-weight: 600; font-size: 12px; }
-  #right { top: 12px; width: 150px; text-align: center; }
+  .hand { width: 140px; text-align: center; bottom: 12px; }
+  .hand .card { padding: 6px 8px; margin-bottom: 6px; }
+  .dies { display: flex; align-items: flex-end; justify-content: center; gap: 10px; }
   .card { background: rgba(20,22,28,.75); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
   .lbl { font-size: 11px; color: #99a; margin-bottom: 4px; }
   .die { clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); display: inline-flex; align-items: center; justify-content: center;
@@ -38,7 +40,7 @@
   #stockA small { display: block; font-size: 10px; color: #ffe9a8; font-weight: 600; }
   #auto { position: fixed; pointer-events: none; transform: translate(-50%, -100%); font-size: 18px; font-weight: 900; color: #ffd36a; text-shadow: 0 2px 4px #000; opacity: 0; white-space: nowrap; }
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
-  #help { left: 12px; bottom: 10px; max-width: 62vw; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
+  #help { left: 12px; top: 142px; font-size: 11px; color: #aab; line-height: 1.75; background: rgba(20,22,28,.6); padding: 6px 10px; border-radius: 8px; }
   #help b { color: #fff; }
   #incoming { top: 116px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; white-space: nowrap; }
@@ -137,18 +139,18 @@
 <body>
 <canvas id="c"></canvas>
 <div id="top" class="hud"><div id="title">スピードこそが重要だ</div><div id="score">0</div><div id="maxv">最大 -</div><div id="clock"></div></div>
-<div id="right" class="hud">
-  <div class="card"><div class="lbl">いま</div><div id="cur" class="die"></div>
-    <div class="lbl" style="margin-top:6px">つぎ</div><div id="next" class="die small"></div></div>
+<div id="handL" class="hud hand">
+  <div class="card"><div class="dies"><div><div class="lbl">いま</div><div id="cur" class="die"></div></div><div><div class="lbl">つぎ</div><div id="next" class="die small"></div></div></div></div>
   <div class="card"><div class="lbl">打ち方</div><div id="shot">ストレート</div></div>
-  <div class="card"><div class="lbl">おじゃまを送る相手</div><div id="target">-</div></div>
-  <div class="card"><div class="lbl">倍率（2048以上で獲得）</div><div id="buffs"></div></div>
-  <div class="card" id="modeCard"><div class="lbl">おじゃまの使い道（Eで切替）</div><button id="btnMode">攻撃</button><div id="modeSub">相手に送る</div><div id="stockA"></div><div id="stockH"></div></div>
-  <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
+  <div class="card"><div class="lbl">倍率</div><div id="buffs"></div></div>
+</div>
+<div id="handR" class="hud hand">
+  <div class="card" id="modeCard"><div class="lbl">おじゃま（Eで切替）</div><button id="btnMode">攻撃</button><div id="modeSub">相手に送る</div><div id="stockA"></div><div id="stockH"></div></div>
+  <div class="card"><div class="lbl">送る相手</div><div id="target">-</div><div class="lbl" style="margin-top:4px">送ったおじゃま <b id="sent" style="color:#fff;font-size:14px">0</b></div></div>
 </div>
 <div id="me" class="hud"><img id="meIcon" src=""><div><b id="meName">あなた</b><br><span id="meTeam"></span></div></div>
 <div id="tools"><button id="btnManual">？ 説明書</button><button id="btnBgm">♪ BGM オン</button><button id="btnSe">🔊 効果音 オン</button></div>
-<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> ストレートに戻す　<b>スペース</b> 攻撃を今すぐ落とす　<b>E</b> 攻撃／援護　<b>Esc</b> やめる</div>
+<div id="help" class="hud"><b>マウス</b> 狙う<br><b>左クリック</b> 発射（長押しで強く）<br><b>右クリック</b> ストレート<br><b>A</b> 左カーブ　<b>D</b> 右カーブ<br><b>S</b> ジャンプ<br><b>スペース</b> 攻撃を今すぐ落とす<br><b>E</b> 攻撃／援護<br><b>Esc</b> やめる</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="tilt" class="hud"></div>
@@ -158,7 +160,7 @@
 <div id="manual"><div class="mbox">
   <h2>スピードこそが重要だ　説明書</h2>
   <div class="cols">
-  <section><h3>目的</h3><p>いつもの4人でオンライン対戦。2対2のチーム戦です（空いた席はCPU）。サイコロを撃って同じ数字同士をぶつけて合体させ、相手におじゃまを送ります。相手チームを2人とも脱落させたら勝ちです。</p>
+  <section><h3>目的</h3><p>いつもの4人でオンライン対戦。2対2のチーム戦です（空いた席はCPU。ロビーで「空いた席：なし」にすると1対1や2対1もできます）。サイコロを撃って同じ数字同士をぶつけて合体させ、相手におじゃまを送ります。相手チームを2人とも脱落させたら勝ちです。</p>
   <h3>操作</h3><table>
     <tr><td>マウス</td><td>左右に狙う</td></tr>
     <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約1秒でマックス）。ためなくても奥まで届く</td></tr>
@@ -180,7 +182,7 @@
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、相手に黒い✕の「消えないサイコロ」（合体も消去もできない）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個</p>
-  <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきて、撃つサイコロもときどき消えないサイコロになります。</p></section>
+  <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。撃つサイコロにおじゃまが混じることはありません。</p></section>
   </div>
   <div class="players" id="manualPlayers"></div>
   <button id="btnStart">閉じる</button>
@@ -195,7 +197,7 @@
     <div class="team t1"><h3>赤チーム</h3><div class="seat" data-seat="2"></div><div class="seat" data-seat="3"></div></div>
   </div>
   <p id="lobbyMsg"></p>
-  <div class="lbtns"><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnManual2">？ 説明書</button></div>
+  <div class="lbtns"><button id="btnFill">空いた席：CPU</button><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnManual2">？ 説明書</button></div>
   <p id="connMsg">サーバーにつないでいます…（しばらく使われていないと、起動に1分ほどかかります）</p>
 </div></div>
 <div id="quit"><div class="box"><h2>ゲームをやめますか？</h2><p id="quitMsg"></p><div class="qbtns"><button id="btnQuitNo">続ける</button><button id="btnQuitYes">やめる</button></div></div></div>
@@ -299,7 +301,6 @@ const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12�
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
-const DUEL_SHOT_BLOCK_RATE = 0.15;
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 // 時間イベント（全員のフィールドで同時に起きる）
 const EVENTS = [
@@ -307,7 +308,7 @@ const EVENTS = [
   { at: 120, name: '全員 ×8（20発）', run: f => { f.buffs[8] = (f.buffs[8] || 0) + 20; } },
   { at: 180, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096); } },
 ];
-const RAIN_EVERY = 0.3; // 2の雨：この秒数ごとに1個  // 1人同士のとき、撃つサイコロが消えないサイコロになる確率           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
+const RAIN_EVERY = 0.3; // 2の雨：この秒数ごとに1個
 const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : BLOCK_SIZE) : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
@@ -559,7 +560,6 @@ function layout() {
   $('top').style.left = (mainW / 2) + 'px';
   $('incoming').style.left = (mainW / 2) + 'px';
   $('tilt').style.left = (mainW / 2) + 'px';
-  $('right').style.right = (miniW + 12) + 'px';
   Object.assign($('mainOut').style, { left: 0, top: 0, width: mainW + 'px', height: h + 'px' });
   if (typeof fields !== 'undefined') for (const f of fields) f.layoutHud();
 }
@@ -890,8 +890,7 @@ class Field {
     for (const k of lock.keys) if (this.buffs[k]) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
     this.lock = null;
     this.queue.shift();
-    // 1人同士のときは、ときどき撃つサイコロが消えないサイコロになる
-    this.queue.push(isDuel() && Math.random() < DUEL_SHOT_BLOCK_RATE ? { kind: 'block' } : randomSpec());
+    this.queue.push(randomSpec());
     const shotSpec = spec.kind === 'num' ? { kind: 'num', value: spec.value * mult } : spec;
     const k = Math.sqrt(this.L / TUNED_L); // ステージが伸びても奥まで届くように
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
@@ -1020,8 +1019,8 @@ class Field {
 
   // ---- 終盤：1人になったら／1人同士になったら ----
   endgame() {
-    const mate = fields.find(x => x.team === this.team && x !== this);
-    const alone = !mate || mate.over;
+    const mate = fields.find(x => x.team === this.team && x !== this && !x.empty);
+    const alone = mate && mate.over; // 味方が脱落したときだけ（最初から1人のチームは対象外）
     if (!alone) return;
     if (this.aloneT < 0) this.aloneT = rand(...ALONE_BLOCK_EVERY);
     this.aloneT -= STEP;
@@ -1335,6 +1334,7 @@ class Field {
     this.hud.el.classList.toggle('target', player.target === this.i && !this.over);
     this.hud.tag.textContent = player.target === this.i && !this.over ? 'あなたが狙い中' : '';
     this.hud.out.style.display = this.over ? 'flex' : 'none';
+    if (this.empty) this.hud.out.textContent = '空席';
   }
 }
 
@@ -1357,7 +1357,8 @@ const net = {
 let fields = [], player = null, ended = true, gameOn = false;
 const TARGETS = [2, 3, 0, 1]; // おじゃまの送り先は固定（相手が脱落したら残っている方へ）
 
-function isDuel() { const a = fields.filter(x => !x.over); return a.length === 2 && a[0].team !== a[1].team; }
+// 1人同士：脱落があって1対1になったとき（最初から1対1の試合は除く）
+function isDuel() { if (fields.filter(x => !x.empty).length <= 2) return false; const a = fields.filter(x => !x.over); return a.length === 2 && a[0].team !== a[1].team; }
 function enemiesOf(f) { return fields.filter(x => x.team !== f.team && !x.over); }
 function tiltTarget(from) {
   let t = fields[from.target];
@@ -1411,7 +1412,7 @@ function endGame(win) {
   $('overTitle').textContent = win < 0 ? '試合終了' : mine ? '勝利！' : '敗北…';
   $('overTitle').style.color = mine ? '#ffcf4a' : '#ff5a4a';
   $('overTable').innerHTML = '<tr><td></td><td>最大</td><td>送ったおじゃま</td><td>スコア</td></tr>' +
-    fields.map(f => `<tr><td><img class="ic" src="${charSrc(f, f.team === win ? '_high' : '_low')}"> <b style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.name}</b></td><td>${f.maxValue || '-'}</td><td>${f.sent}</td><td>${f.score.toLocaleString()}</td></tr>`).join('');
+    fields.filter(f => !f.empty).map(f => `<tr><td><img class="ic" src="${charSrc(f, f.team === win ? '_high' : '_low')}"> <b style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.name}</b></td><td>${f.maxValue || '-'}</td><td>${f.sent}</td><td>${f.score.toLocaleString()}</td></tr>`).join('');
   $('over').style.display = 'flex';
 }
 // 試合開始：席の情報からフィールドを作り直す
@@ -1429,7 +1430,7 @@ function startGame(m) {
   player = null;
   const order = [mySeat, ...[0, 1, 2, 3].filter(i => i !== mySeat).sort((a, b) => ((a < 2 ? 0 : 1) !== myTeam) - ((b < 2 ? 0 : 1) !== myTeam) || a - b)];
   const infos = m.seats.map((x, i) => ({
-    name: x.kind === 'human' ? memberName(x.member) : `CPU${++cpuNo}`,
+    name: x.kind === 'human' ? memberName(x.member) : x.kind === 'cpu' ? `CPU${++cpuNo}` : '空席', empty: x.kind === 'none',
     team: i < 2 ? 0 : 1, member: x.kind === 'human' ? x.member : null,
     isPlayer: i === mySeat, local: i === mySeat || (x.kind === 'cpu' && cpuHost === myMember),
   }));
@@ -1439,20 +1440,22 @@ function startGame(m) {
     if (f.isPlayer) player = f;
   }
   viewOrder = order;
-  for (const f of fields) { f.reset(); f.target = TARGETS[f.i]; }
+  for (const f of fields) { f.reset(); f.target = TARGETS[f.i]; if (f.empty) f.over = true; }
+  for (const f of fields) if (fields[f.target].empty) { const es = enemiesOf(f); if (es.length) f.target = es[0].i; }
   ended = false; gameOn = true; charging = false; matchTime = 0; eventIdx = 0; winTeam = null; acc = 0;
   $('over').style.display = 'none'; $('lobby').style.display = 'none';
   $('meName').textContent = player.name;
   $('meTeam').textContent = player.team === 0 ? '青チーム' : '赤チーム';
   $('me').style.borderColor = player.team === 0 ? '#2f6fd6' : '#c8413a';
   $('meTeam').style.color = player.team === 0 ? '#7fb0ff' : '#ff8a7a';
-  $('manualPlayers').innerHTML = order.map(i => fields[i]).map(f => `<div><img class="icbig" src="${charSrc(f)}"><span><b>${f.name}</b><br><span style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.team === player.team ? '味方チーム' : '相手チーム'}</span></span></div>`).join('');
+  $('manualPlayers').innerHTML = order.map(i => fields[i]).filter(f => !f.empty).map(f => `<div><img class="icbig" src="${charSrc(f)}"><span><b>${f.name}</b><br><span style="color:${f.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${f.team === player.team ? '味方チーム' : '相手チーム'}</span></span></div>`).join('');
   layout();
 }
 function onMessage(m) {
   switch (m.t) {
     case 'hello': MEMBERS = m.members; renderLobby(); break;
     case 'picked': myMember = m.member; try { localStorage.setItem('speedKosoMember', myMember); } catch {} renderLobby(); break;
+    case 'startNg': $('lobbyMsg').textContent = m.msg; break;
     case 'pickNg': $('lobbyMsg').textContent = 'その名前はもう使われています'; break;
     case 'lobby': lobby = m; renderLobby(); break;
     case 'start': startGame(m); break;
@@ -1496,22 +1499,26 @@ function renderLobby() {
   }).join('');
   for (const b of document.querySelectorAll('.mem')) b.onclick = () => { Sound.init(); net.send({ t: 'pick', member: b.dataset.id }); };
   const seats = lobby ? lobby.seats : [null, null, null, null];
+  const fill = !lobby || lobby.fillCpu !== false;
+  $('btnFill').textContent = fill ? '空いた席：CPU' : '空いた席：なし（1対1など）';
   for (const el of document.querySelectorAll('.seat')) {
     const i = +el.dataset.seat, who = seats[i];
     el.classList.toggle('mine', who === myMember && !!myMember);
-    el.innerHTML = who ? `<img src="img/${who}.webp"><b>${memberName(who)}</b>` : `<div class="cpu">🤖</div><b>空き</b><small>CPUが入ります</small>`;
+    el.innerHTML = who ? `<img src="img/${who}.webp"><b>${memberName(who)}</b>` : fill ? `<div class="cpu">🤖</div><b>空き</b><small>CPUが入ります</small>` : `<div class="cpu">－</div><b>空き</b><small>空席のまま</small>`;
     el.onclick = () => { if (!myMember || (lobby && lobby.phase === 'game')) return; Sound.init(); net.send(who === myMember ? { t: 'stand' } : { t: 'sit', seat: i }); };
   }
   const seated = seats.includes(myMember);
   const playing = lobby && lobby.phase === 'game';
   $('btnStartGame').disabled = !seated || playing;
   $('btnShuffle').disabled = !myMember || playing;
+  $('btnFill').disabled = !myMember || playing;
   $('lobbyMsg').textContent = playing ? '試合中です。終わるとここに戻ります。'
     : !myMember ? 'まず自分の名前を選んでください'
     : !seated ? '青か赤の席をクリックして座ってください'
-    : '準備ができたら「開始」。空いている席はCPUが入ります';
+    : fill ? '準備ができたら「開始」。空いている席はCPUが入ります' : '準備ができたら「開始」。空いている席は空席のまま（1対1・2対1）';
 }
 $('btnShuffle').onclick = () => net.send({ t: 'shuffle' });
+$('btnFill').onclick = () => net.send({ t: 'opt', fillCpu: !(lobby && lobby.fillCpu !== false) });
 $('btnMode').onclick = e => { toggleHelp(); e.currentTarget.blur(); };
 // ====== Escでゲームをやめる ======
 let quitOpen = false;
@@ -1643,6 +1650,12 @@ function updateMainHud(power) {
     dz.style.opacity = 1; dz.innerHTML = `<small>脱落まで</small>${(DANGER_TIME - player.worst).toFixed(1)} 秒`;
   } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
+  {
+    const r = rects[player.i], pt = x => { const v = new THREE.Vector3(player.ox + x, 0, LAUNCH_Z).project(player.camera); return { x: r.x + (v.x + 1) / 2 * r.w, y: r.y + (1 - v.y) / 2 * r.h }; };
+    const L = pt(-HALF_W - 1.1), R = pt(HALF_W + 1.1), bottom = Math.max(10, innerHeight - L.y - 40) + 'px';
+    Object.assign($('handL').style, { left: Math.max(6, L.x - 140) + 'px', bottom });
+    Object.assign($('handR').style, { left: Math.min(r.x + r.w - 146, R.x) + 'px', bottom });
+  }
   const pw = $('powerWrap');
   if (charging && !player.over && !ended) {
     const v = new THREE.Vector3(player.ox + player.aimX + 1.0, 0.3, LAUNCH_Z - 0.6).project(player.camera), r = rects[player.i];
@@ -1722,7 +1735,7 @@ requestAnimationFrame(frame);
 window.game = {
   get fields() { return fields; }, get player() { return player; }, get ended() { return ended; }, get gameOn() { return gameOn; },
   get mySeat() { return mySeat; }, get myMember() { return myMember; },
-  stepAll, step: n => { for (let k = 0; k < n; k++) stepAll(); }, closeManual, net,
+  stepAll, step: n => { for (let k = 0; k < n; k++) stepAll(); }, closeManual, net, isDuel, randomSpec, eliminate,
 };
 </script>
 </body>

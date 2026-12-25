@@ -37,14 +37,15 @@ let seats = [null, null, null, null]; // ロビーの席（メンバーid）
 let game = null;                    // 試合中の情報
 
 const online = () => [...conns.values()].map(c => c.member).filter(Boolean);
-const lobbyState = () => ({ t: 'lobby', phase: game ? 'game' : 'lobby', seats, online: online(), game: game && { seats: game.seats } });
+let fillCpu = true; // 空いた席をCPUで埋めるか（オフなら1対1・2対1もできる）
+const lobbyState = () => ({ t: 'lobby', phase: game ? 'game' : 'lobby', seats, fillCpu, online: online(), game: game && { seats: game.seats } });
 function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
 function broadcast(msg, except) { const s = JSON.stringify(msg); for (const ws of conns.keys()) if (ws !== except && ws.readyState === 1) ws.send(s); }
 const sendLobby = () => broadcast(lobbyState());
 
 function startGame(starter) {
-  const gs = seats.map(m => (m ? { kind: 'human', member: m } : { kind: 'cpu' }));
-  game = { seats: gs, cpuHost: starter, out: [false, false, false, false], startAt: Date.now(), evIdx: 0 };
+  const gs = seats.map(m => (m ? { kind: 'human', member: m } : fillCpu ? { kind: 'cpu' } : { kind: 'none' }));
+  game = { seats: gs, cpuHost: starter, out: gs.map(x => x.kind === 'none'), startAt: Date.now(), evIdx: 0 };
   broadcast({ t: 'start', seats: gs, cpuHost: starter });
   game.timer = setInterval(() => {
     if (!game) return;
@@ -97,6 +98,7 @@ wss.on('connection', ws => {
         seats[m.seat] = c.member;
         sendLobby(); break;
       }
+      case 'opt': { if (game) return; fillCpu = !!m.fillCpu; sendLobby(); break; }
       case 'stand': { if (game) return; seats = seats.map(s => (s === c.member ? null : s)); sendLobby(); break; }
       case 'shuffle': { // 座っている人をランダムに分ける
         if (game) return;
@@ -107,6 +109,7 @@ wss.on('connection', ws => {
       }
       case 'start': {
         if (game || !c.member || !seats.includes(c.member)) return;
+        if (!fillCpu && (!(seats[0] || seats[1]) || !(seats[2] || seats[3]))) return send(ws, { t: 'startNg', msg: '青と赤に1人ずつ以上座ってください（CPUなしのとき）' });
         startGame(c.member); break;
       }
       case 'snap': { // フィールドの様子（他の人へ）
