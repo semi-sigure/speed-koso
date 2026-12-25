@@ -152,11 +152,12 @@
 </div>
 <div id="handR" class="hud hand">
   <div class="card" id="modeCard"><div class="lbl">おじゃま（Eで切替）</div><button id="btnMode">攻撃</button><div id="modeSub">相手に送る</div><div id="stockA"></div><div id="stockH"></div></div>
+  <div class="card"><div class="lbl">消えないサイコロ（スペースで送る）</div><div id="blockStock" style="font-size:20px;letter-spacing:4px"></div></div>
   <div class="card"><div class="lbl">送る相手</div><div id="target">-</div><div class="lbl" style="margin-top:4px">送ったおじゃま <b id="sent" style="color:#fff;font-size:14px">0</b></div></div>
 </div>
 <div id="me" class="hud"><img id="meIcon" src=""><div><b id="meName">あなた</b><br><span id="meTeam"></span></div></div>
 <div id="tools"><button id="btnManual">？ 説明書</button><button id="btnBgm">♪ BGM オン</button><button id="btnSe">🔊 効果音 オン</button></div>
-<div id="help" class="hud"><b>マウス</b> 狙う<br><b>左クリック</b> 発射（長押しで強く）<br><b>右クリック</b> ストレート<br><b>A</b> 左カーブ　<b>D</b> 右カーブ<br><b>S</b> ジャンプ<br><b>スペース</b> 攻撃を今すぐ落とす<br><b>E</b> 攻撃／援護<br><b>Esc</b> やめる</div>
+<div id="help" class="hud"><b>マウス</b> 狙う<br><b>左クリック</b> 発射（長押しで強く）<br><b>右クリック</b> ストレート<br><b>A</b> 左カーブ　<b>D</b> 右カーブ<br><b>S</b> ジャンプ<br><b>スペース</b> 消えないサイコロを送る<br><b>E</b> 攻撃／援護<br><b>Esc</b> やめる</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="tilt" class="hud"></div>
@@ -173,7 +174,7 @@
     <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約0.25秒でマックス）。ためなくても奥まで届く</td></tr>
     <tr><td>A ／ S ／ D</td><td>左カーブ／ジャンプ／右カーブ。カーブは点線のガイドどおりに曲がる。同じキーをもう一度でストレートに戻る</td></tr>
     <tr><td>右クリック</td><td>ストレートに戻す</td></tr>
-    <tr><td>スペース</td><td>攻撃ストックを今すぐ相手に落とす</td></tr>
+    <tr><td>スペース</td><td>ストックした消えないサイコロを1個、相手に送る</td></tr>
     <tr><td>E</td><td>おじゃまの使い道を切り替え（攻撃／援護）</td></tr>
     <tr><td>放置</td><td>5秒撃たないと自動で発射</td></tr>
     <tr><td>Esc</td><td>ゲームをやめる（確認あり。やめるとその試合は脱落扱いになり、ロビーに戻る）</td></tr>
@@ -184,10 +185,10 @@
   <h3>脱落</h3><p>手前の赤いラインを越えたサイコロがあると、動いていても止まっていても3秒で脱落です（ラインの奥に戻せばカウントは減ります）。赤いエリアの中では、ぶつかったときに受ける力が半分になります。Escでやめたときや、通信が切れたときも脱落です。</p></section>
   <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまができます（半分の確率で1個、残りは2〜4個に分かれる）。そのとき自分に向かっているおじゃまがあれば、先にそれを打ち消します（相殺）。</p>
   <p id="ruleText"></p>
-  <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます（相手がスペースで落としたものはすぐ降ってくる）。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
-  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、スペースで好きなタイミングに相手へすぐ落とすか、次に撃ったときに自動で送られます。Eで援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります（味方が脱落したら攻撃ストックに回る）。</p>
+  <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
+  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、次に撃ったときに自動で相手へ送られます。Eで援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります（味方が脱落したら攻撃ストックに回る）。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
-  <h3>スコアの効果</h3><p>40000点ごとに、相手に黒い✕の「消えないサイコロ」（合体も消去もできない）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
+  <h3>スコアの効果</h3><p>40000点ごとに、黒い✕の「消えないサイコロ」（合体も消去もできない）が手元にストックされます（最大3個。いっぱいのときは増えません）。スペースで1個ずつ相手に送れて、相手の一番手前（赤いエリアのすぐ外）のどこかにすぐ落ちます。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
   <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。撃つサイコロにおじゃまが混じることはありません。</p></section>
   </div>
@@ -308,6 +309,7 @@ const sizeFor = v => 1.05 * Math.min(2.1, 1 + (Math.log2(v) - 1) * 0.07); // 12�
 const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
+const BLOCK_STOCK_MAX = 3; // 消えないサイコロのストック上限
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 // 時間イベント（全員のフィールドで同時に起きる）
 const EVENTS = [
@@ -716,7 +718,7 @@ class Field {
     this.tilt = 0; this.makeFloor();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, combo: 0, comboQuiet: 0, attackStock: [], helpStock: [], helpCd: 0, helpMode: false, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, blockStock: 0, blockCd: 0, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, combo: 0, comboQuiet: 0, attackStock: [], helpStock: [], helpCd: 0, helpMode: false, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -814,8 +816,13 @@ class Field {
     }
     while (this.score >= this.nextBlock) {
       this.nextBlock += BLOCK_SCORE;
-      const to = sendGarbage(this, 0, true);
-      if (to && this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${this.nextBlock - BLOCK_SCORE}点！ 消えないおじゃま → ${to.name}`, '#ff8a7a', 26), 300);
+      // 消えないサイコロはストック（最大3個）。人はスペースで送る、CPUは少し待ってから送る
+      const at = this.nextBlock - BLOCK_SCORE;
+      if (this.blockStock < BLOCK_STOCK_MAX) {
+        this.blockStock++;
+        if (!this.isPlayer) this.blockCd = rand(2, 6);
+        if (this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${at}点！ 消えないサイコロをストック（スペースで送る）`, '#ff8a7a', 24), 300);
+      } else if (this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${at}点！ でもストックがいっぱい`, '#aab', 22), 300);
     }
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) {
@@ -838,7 +845,7 @@ class Field {
         } else if (this.isPlayer && this.helpMode && mateOf(this)) {
           this.helpStock.push(gv); helpList.push(gv);     // 援護ストック（使うまで残る）
         } else if (this.isPlayer) {
-          this.attackStock.push(gv); stockList.push(gv);  // 攻撃ストック（スペースで即落下／撃つと自動で送る）
+          this.attackStock.push(gv); stockList.push(gv);  // 攻撃ストック（撃つと自動で送る）
         } else {
           this.sent++; sentList.push(gv);
           to = sendGarbage(this, gv) || to;
@@ -917,7 +924,16 @@ class Field {
     return true;
   }
 
-  // 攻撃ストックを送る。now＝true（スペース）なら相手のフィールドにすぐ落ちる
+  // 消えないサイコロを1個送る（相手の一番手前のどこかに、すぐ落ちる）
+  sendBlock() {
+    if (this.over || this.blockStock <= 0) return;
+    const to = sendGarbage(this, 0, true, true, true);
+    if (!to) return;
+    this.blockStock--; this.sent++;
+    popText(this, { x: 0, y: 2.4, z: LAUNCH_Z - 4 }, `消えないサイコロ → ${to.name}の手前！`, '#ff8a7a', 28);
+    if (this.isPlayer) Sound.thud();
+  }
+  // 攻撃ストックを送る（撃ったときに自動で）
   sendStock(now) {
     if (!this.attackStock.length) return;
     const list = this.attackStock; this.attackStock = [];
@@ -1050,10 +1066,10 @@ class Field {
   }
 
   // ---- おじゃま ----
-  receive(v, block = false, now = false) {
-    // now：相手がスペースで落としたおじゃまは、撃つのを待たずにすぐ降ってくる
+  receive(v, block = false, now = false, front = false) {
+    // now：スペースで送られた消えないサイコロは、撃つのを待たずにすぐ降ってくる（front：一番手前に）
     const k = this.incoming.filter(g => g.t !== null).length;
-    this.incoming.push({ t: now ? 0.3 + k * 0.25 : null, born: this.time, value: v, block });
+    this.incoming.push({ t: now ? 0.3 + k * 0.25 : null, born: this.time, value: v, block, front });
   } // 撃つか、10秒たつと降ってくる
   dropGarbage(g) {
     const spec = g.block ? { kind: 'block' } : { kind: 'num', value: g.value };
@@ -1062,7 +1078,7 @@ class Field {
     // 大きい数字ほど奥、小さいほど手前に落ちる（32で手前、4096以上で一番奥）。消えないおじゃまは奥
     const t = g.block ? 1 : Math.max(0, Math.min(1, (Math.log2(g.value) - 5) / 7));
     const nearZ = RED_Z - 2.5, farZ = this.farZ + s / 2 + 0.4;
-    const z = nearZ + (farZ - nearZ) * t;
+    const z = g.front ? RED_Z - s / 2 - 0.35 : nearZ + (farZ - nearZ) * t; // front：赤いエリアのすぐ外
     this.createDie(spec, { x, y: 3.5, z }, { x: 0, y: 0, z: 0 },
       { garbage: true, angvel: { x: 2, y: Math.random() * 2 - 1, z: 0 } });
     this.shake = Math.max(this.shake, 0.2);
@@ -1153,7 +1169,7 @@ class Field {
     this.worst = worst;
     if (worst >= DANGER_TIME) eliminate(this);
     if (this.highT > 0) this.highT -= STEP;
-    if (!this.isPlayer) this.think();
+    if (!this.isPlayer) { this.think(); if (this.blockStock > 0 && (this.blockCd -= STEP) <= 0) { this.sendBlock(); this.blockCd = rand(2, 6); } }
   }
 
   // ---- CPU ----
@@ -1416,14 +1432,14 @@ function tiltTarget(from) {
   if (!t || t.over || t.team === from.team) { const es = enemiesOf(from); t = es[0] || null; }
   return t;
 }
-function sendGarbage(from, v, block = false, now = false) {
+function sendGarbage(from, v, block = false, now = false, front = false) {
   let t = fields[from.target];
   if (!t || t.over || t.team === from.team) {
     const es = enemiesOf(from);
     if (!es.length) return null;
     t = es[0]; from.target = t.i;
   }
-  net.send({ t: 'garbage', from: from.i, to: t.i, v, block, now });
+  net.send({ t: 'garbage', from: from.i, to: t.i, v, block, now, front });
   return t;
 }
 // 自分（またはCPU）のフィールドが脱落した
@@ -1517,7 +1533,7 @@ function onMessage(m) {
     case 'lobby': lobby = m; renderLobby(); break;
     case 'start': startGame(m); break;
     case 'snap': { const f = fields[m.seat]; if (f && !f.local) f.applySnap(m); break; }
-    case 'garbage': { const f = fields[m.to]; if (f && f.local && !f.over) { f.receive(m.v, m.block, m.now); if (m.now && f.isPlayer) popText(f, { x: 0, y: 2.5, z: 0 }, `${fields[m.from].name}のおじゃまが落ちてくる！`, '#ff8a7a', 26); } break; }
+    case 'garbage': { const f = fields[m.to]; if (f && f.local && !f.over) { f.receive(m.v, m.block, m.now, m.front); if (m.now && f.isPlayer) popText(f, { x: 0, y: 2.5, z: 0 }, `${fields[m.from].name}の消えないサイコロが落ちてくる！`, '#ff8a7a', 26); } break; }
     case 'help': {
       const f = fields[m.to];
       if (!f || !f.local || f.over) break;
@@ -1654,7 +1670,7 @@ addEventListener('keydown', e => {
   }
   if (quitOpen) return;
   if (canSwitch() && ['1', '2', '3', '4'].includes(e.key)) { setMain(+e.key - 1); return; }
-  if (e.code === 'Space') { e.preventDefault(); if (player && !player.over && !ended) player.sendStock(true); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (player && !player.over && !ended) player.sendBlock(); return; }
   if (e.key === 'e' || e.key === 'E') { toggleHelp(); return; }
   const id = SHOT_KEYS[e.key.toLowerCase()];
   if (id && player && !player.over && !ended) {
@@ -1717,11 +1733,12 @@ function updateMainHud(power) {
   $('clock').innerHTML = `⏱ ${mm(matchTime)}` + (nx ? `<span>　次：${nx.name} まで ${mm(Math.max(0, nx.at - matchTime))}</span>` : '');
   $('maxv').textContent = '最大 ' + (player.maxValue || '-');
   $('sent').textContent = player.sent;
+  $('blockStock').innerHTML = Array.from({ length: BLOCK_STOCK_MAX }, (_, k) => k < player.blockStock ? '<span style="color:#ff6a5a">■</span>' : '<span style="color:#445">□</span>').join('') + `<span style="font-size:13px;color:#ccd;letter-spacing:0"> ${player.blockStock}/${BLOCK_STOCK_MAX}</span>`;
   const mate = fields.find(x => x.team === player.team && x !== player && !x.over);
   const bm = $('btnMode'), help = player.helpMode && !!mate;
   bm.textContent = help ? '援護' : '攻撃'; bm.classList.toggle('help', help);
   $('modeSub').textContent = player.helpMode && !mate ? '味方がいないので攻撃' : help ? '作ったおじゃまを援護ストックへ' : '作ったおじゃまを攻撃ストックへ';
-  $('stockA').innerHTML = player.attackStock.length ? `攻撃ストック ${fmtList(player.attackStock)}<small>スペースで今すぐ落とす／撃つと自動で送る</small>` : '';
+  $('stockA').innerHTML = player.attackStock.length ? `攻撃ストック ${fmtList(player.attackStock)}<small>撃つと自動で送る</small>` : '';
   $('stockH').textContent = player.helpStock.length ? `援護ストック ${fmtList(player.helpStock)}（味方に来たら自動で消す）` : '';
   const au = $('auto');
   if (player.ghost && player.idleT > 2 && !player.over && !ended) {
