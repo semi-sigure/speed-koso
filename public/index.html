@@ -117,6 +117,13 @@
   .lbtns button { font-family: inherit; font-size: 15px; font-weight: 800; padding: 10px 22px; border-radius: 10px; border: 1px solid #556; background: #2a2f3a; color: #eef; cursor: pointer; }
   .lbtns button.go { background: #ffcf4a; color: #222; border: none; font-size: 18px; padding: 10px 40px; }
   .lbtns button:disabled { opacity: .4; cursor: default; }
+  #quit { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10,10,14,.7); z-index: 11; }
+  #quit .box { text-align: center; background: #1e222b; border: 1px solid #445; border-radius: 14px; padding: 24px 36px; }
+  #quit h2 { margin: 0 0 8px; font-size: 24px; }
+  #quit p { margin: 0 0 16px; color: #ccd; font-size: 14px; line-height: 1.6; }
+  .qbtns { display: flex; gap: 12px; justify-content: center; }
+  .qbtns button { font-family: inherit; font-size: 16px; font-weight: 800; padding: 9px 26px; border-radius: 8px; border: none; cursor: pointer; }
+  #btnQuitNo { background: #ffcf4a; color: #222; } #btnQuitYes { background: #3a3f4c; color: #fff; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #14161c; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -141,7 +148,7 @@
 </div>
 <div id="me" class="hud"><img id="meIcon" src=""><div><b id="meName">あなた</b><br><span id="meTeam"></span></div></div>
 <div id="tools"><button id="btnManual">？ 説明書</button><button id="btnBgm">♪ BGM オン</button><button id="btnSe">🔊 効果音 オン</button></div>
-<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> ストレートに戻す　<b>スペース</b> 攻撃を今すぐ落とす　<b>E</b> 攻撃／援護</div>
+<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> ストレートに戻す　<b>スペース</b> 攻撃を今すぐ落とす　<b>E</b> 攻撃／援護　<b>Esc</b> やめる</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="tilt" class="hud"></div>
@@ -155,22 +162,25 @@
   <h3>操作</h3><table>
     <tr><td>マウス</td><td>左右に狙う</td></tr>
     <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約0.25秒でマックス）。ためなくても奥まで届く</td></tr>
-    <tr><td>A ／ S ／ D</td><td>左カーブ／ジャンプ／右カーブ。同じキーをもう一度でストレートに戻る</td></tr>
+    <tr><td>A ／ S ／ D</td><td>左カーブ／ジャンプ／右カーブ。カーブは点線のガイドどおりに曲がる。同じキーをもう一度でストレートに戻る</td></tr>
     <tr><td>右クリック</td><td>ストレートに戻す</td></tr>
+    <tr><td>スペース</td><td>攻撃ストックを今すぐ相手に落とす</td></tr>
     <tr><td>E</td><td>おじゃまの使い道を切り替え（攻撃／援護）</td></tr>
-    <tr><td>スペース</td><td>攻撃ストックを今すぐ相手に落とす（押さずに撃つと、発射と同時に自動で送られる）</td></tr>
     <tr><td>放置</td><td>5秒撃たないと自動で発射</td></tr>
-</table>
-  <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になります。合体したサイコロは近くの同じ数字へ飛んでいき、続けて合体すると「連鎖」。連鎖するほど音が上がり、スコアも2連鎖で×2、3連鎖で×3…と増えます。撃つ前のサイコロにも当たり判定があります。</p>
-  <h3>脱落</h3><p>手前の赤いエリアでサイコロが3秒止まっていると脱落です。</p></section>
-  <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまを、決まった相手に送ります（半分の確率で1個、残りは2〜4個に分けて）。</p>
+    <tr><td>Esc</td><td>ゲームをやめる（確認あり。やめるとその試合は脱落扱いになり、ロビーに戻る）</td></tr>
+  </table>
+  <h3>サイコロ</h3><p>撃てるのは2〜64の12面体のサイコロ（小さい数字ほど出やすい）。右上の「いま／つぎ」で次に撃つ数字が分かります。数字が大きいほどサイコロも大きくなります。撃つ前の発射待ちのサイコロにも当たり判定があり、転がってきたサイコロを止めたり、横に押したりできます。</p>
+  <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になり、周りのサイコロを弾きます。合体したサイコロは近くの同じ数字へ飛んでいき、1秒以内に続けて合体すると「連鎖」。連鎖するほど音が上がっていきます。</p>
+  <h3>スコア</h3><p>合体した数字×連鎖数がスコアになります（2連鎖目は×2、3連鎖目は×3…）。おじゃま同士の合体ではスコアは入りません。</p>
+  <h3>脱落</h3><p>手前の赤いラインを越えたサイコロがあると、動いていても止まっていても3秒で脱落です（ラインの奥に戻せばカウントは減ります）。赤いエリアの中では、ぶつかったときに受ける力が半分になります。Escでやめたときや、通信が切れたときも脱落です。</p></section>
+  <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまができます（半分の確率で1個、残りは2〜4個に分かれる）。そのとき自分に向かっているおじゃまがあれば、先にそれを打ち消します（相殺）。</p>
   <p id="ruleText"></p>
-  <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまを送るときに自分宛てのおじゃまがあれば、先に打ち消します（相殺）。</p>
-  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、スペースで好きなタイミングに相手へ即落下させるか、次に撃ったときに自動で送られます（その場合は相手が撃つか10秒で落ちる）。援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります。</p>
+  <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます（相手がスペースで落としたものはすぐ降ってくる）。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
+  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、スペースで好きなタイミングに相手へすぐ落とすか、次に撃ったときに自動で送られます。Eで援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります（味方が脱落したら攻撃ストックに回る）。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
-  <h3>スコアの効果</h3><p>40000点ごとに、相手に黒い✕の「消えないサイコロ」。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になります。</p>
+  <h3>スコアの効果</h3><p>40000点ごとに、相手に黒い✕の「消えないサイコロ」（合体も消去もできない）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個</p>
-  <h3>終盤</h3><p>1人になると、ときどき消えないサイコロが降ってきます。1対1になると、巨大な消えないサイコロが真ん中に降ってきて、撃つサイコロもときどき消えないサイコロになります。</p></section>
+  <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきて、撃つサイコロもときどき消えないサイコロになります。</p></section>
   </div>
   <div class="players" id="manualPlayers"></div>
   <button id="btnStart">閉じる</button>
@@ -188,6 +198,7 @@
   <div class="lbtns"><button id="btnShuffle">ランダムで分ける</button><button id="btnStartGame" class="go">開始</button><button id="btnManual2">？ 説明書</button></div>
   <p id="connMsg">サーバーにつないでいます…（しばらく使われていないと、起動に1分ほどかかります）</p>
 </div></div>
+<div id="quit"><div class="box"><h2>ゲームをやめますか？</h2><p id="quitMsg"></p><div class="qbtns"><button id="btnQuitNo">続ける</button><button id="btnQuitYes">やめる</button></div></div></div>
 <div id="over"><div class="box"><h2 id="overTitle"></h2><table id="overTable"></table><button id="btnLobby">ロビーに戻る</button></div></div>
 <div id="loading">読み込み中…</div>
 
@@ -773,7 +784,7 @@ class Field {
     burst(this, p, colorFor(val), 10 + Math.min(20, Math.log2(val) * 2), 4);
     // 連鎖：続けて合体するほど音が上がり、スコアも連鎖数の倍になる（2連鎖で×2、3連鎖で×3…）
     this.combo++; this.comboQuiet = 0;
-    this.score += val * this.combo;
+    if (!fromGarbage) this.score += val * this.combo; // おじゃま同士の合体はスコアなし
     while (this.score >= this.nextTilt) {
       const at = this.nextTilt;
       this.nextTilt *= 2;
@@ -790,6 +801,7 @@ class Field {
     }
     if (val > this.maxValue) this.maxValue = val;
     if (this.isPlayer) {
+      if (fromGarbage) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, 'おじゃま合体（スコアなし）', '#aab', 18);
       popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
       Sound.combo(this.combo, val >= 1024);
       if (this.combo >= 2) popText(this, { x: p.x, y: p.y + 2.2, z: p.z }, `${this.combo}連鎖！ スコア×${this.combo}`, this.combo >= 5 ? '#ff7ad9' : '#ffe14a', Math.min(44, 22 + this.combo * 3));
@@ -1488,6 +1500,25 @@ function renderLobby() {
 }
 $('btnShuffle').onclick = () => net.send({ t: 'shuffle' });
 $('btnMode').onclick = e => { toggleHelp(); e.currentTarget.blur(); };
+// ====== Escでゲームをやめる ======
+let quitOpen = false;
+function openQuit() {
+  quitOpen = true; charging = false;
+  const host = fields.some(f => f.local && !f.isPlayer && !f.over);
+  $('quitMsg').innerHTML = (player.over ? 'ロビーに戻ります。' : 'この試合は<b>脱落扱い</b>になり、ロビーに戻ります。') +
+    (host ? '<br>あなたが受け持っているCPUも脱落します。' : '');
+  $('quit').style.display = 'flex';
+}
+function closeQuit() { quitOpen = false; $('quit').style.display = 'none'; }
+function quitGame() {
+  closeQuit();
+  for (const f of fields) if (f.local && !f.over) eliminate(f); // 自分（と受け持っているCPU）は脱落
+  gameOn = false; ended = true; charging = false;
+  $('over').style.display = 'none'; $('lobby').style.display = 'flex';
+  renderLobby();
+}
+$('btnQuitYes').onclick = quitGame;
+$('btnQuitNo').onclick = closeQuit;
 $('btnStartGame').onclick = () => { Sound.init(); net.send({ t: 'start' }); };
 $('btnLobby').onclick = () => { $('over').style.display = 'none'; $('lobby').style.display = 'flex'; renderLobby(); };
 
@@ -1509,7 +1540,7 @@ canvas.addEventListener('mousemove', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
-  if (!player || player.over || ended || manualOpen) return;
+  if (!player || player.over || ended || manualOpen || quitOpen) return;
   if (e.button === 0) { charging = true; chargeStart = performance.now(); }
   if (e.button === 2) player.shotIdx = 0; // 右クリックでストレートに戻る
 });
@@ -1521,6 +1552,13 @@ addEventListener('mouseup', e => {
   player.fire(player.aimX, power, SHOTS[player.shotIdx].id);
 });
 addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (manualOpen) closeManual();
+    else if (quitOpen) closeQuit();
+    else if (gameOn && !ended && player) openQuit();
+    return;
+  }
+  if (quitOpen) return;
   if (e.code === 'Space') { e.preventDefault(); if (player && !player.over && !ended) player.sendStock(true); return; }
   if (e.key === 'e' || e.key === 'E') { toggleHelp(); return; }
   const id = SHOT_KEYS[e.key.toLowerCase()];
@@ -1653,7 +1691,7 @@ function render(dt) {
 let manualOpen = false;
 $('ruleText').textContent = GARBAGE_RULE === 'erase'
   ? 'おじゃまはほかのサイコロと合体しません。すぐ隣で「おじゃまの数字以上」の合体が起きると消えます。'
-  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。隣で合体が起きても消えません。';
+  : 'おじゃまは同じ数字のおじゃま同士だけ合体でき、合体すると普通のサイコロになります。落ちてくる途中は合体せず、着地してから合体します。おじゃま同士の合体では、相手におじゃまは送られず、スコアも入りません。普通のサイコロとは合体せず、隣で合体が起きても消えません。';
 function openManual() { manualOpen = true; charging = false; $('manual').style.display = 'flex'; }
 function closeManual() { manualOpen = false; $('manual').style.display = 'none'; Sound.init(); }
 $('btnStart').onclick = closeManual;
