@@ -40,7 +40,7 @@
   #stockA small { display: block; font-size: 10px; color: #ffe9a8; font-weight: 600; }
   #auto { position: fixed; pointer-events: none; transform: translate(-50%, -100%); font-size: 18px; font-weight: 900; color: #ffd36a; text-shadow: 0 2px 4px #000; opacity: 0; white-space: nowrap; }
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
-  #help { left: 12px; top: 142px; font-size: 11px; color: #aab; line-height: 1.75; background: rgba(20,22,28,.6); padding: 6px 10px; border-radius: 8px; }
+  #help { left: 12px; bottom: 12px; font-size: 11px; color: #aab; line-height: 1.75; background: rgba(20,22,28,.6); padding: 6px 10px; border-radius: 8px; }
   #help b { color: #fff; }
   #incoming { top: 116px; transform: translateX(-50%); font-size: 20px; font-weight: 900; color: #ff6a5a;
     text-shadow: 0 0 10px rgba(255,60,40,.6); opacity: 0; transition: opacity .15s; white-space: nowrap; }
@@ -1803,10 +1803,13 @@ function updateMainHud(power) {
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
   if (player.over) { const t = `脱落…<small>${player.outAt != null ? fmtTime(player.outAt) + ' に脱落　' : ''}右の画面をクリックで、ほかの人を大きく見られます</small>`; if ($('mainOut').dataset.t !== t) { $('mainOut').dataset.t = t; $('mainOut').innerHTML = t; } }
   {
-    const r = rects[player.i], pt = x => { const v = new THREE.Vector3(player.ox + x, 0, LAUNCH_Z).project(player.camera); return { x: r.x + (v.x + 1) / 2 * r.w, y: r.y + (1 - v.y) / 2 * r.h }; };
-    const L = pt(-HALF_W - 1.1), R = pt(HALF_W + 1.1), bottom = Math.max(10, innerHeight - L.y - 40) + 'px';
-    Object.assign($('handL').style, { left: Math.max(6, L.x - 140) + 'px', bottom });
-    Object.assign($('handR').style, { left: Math.min(r.x + r.w - 146, R.x) + 'px', bottom });
+    // ステージの上の方（奥側）の左右に置く。下にいくほどステージが広がるので、パネルの下端の高さで壁に合わせる
+    const r = rects[player.i], pt = (x, z) => { const v = new THREE.Vector3(player.ox + x, 0, z).project(player.camera); return { x: r.x + (v.x + 1) / 2 * r.w, y: r.y + (1 - v.y) / 2 * r.h }; };
+    const zTop = player.farZ, zLow = player.farZ + (LAUNCH_Z - player.farZ) * 0.8;
+    const top = Math.max(r.y + 140, pt(0, zTop).y) + 'px';
+    const L = pt(-HALF_W - 1.3, zLow), R = pt(HALF_W + 1.3, zLow);
+    Object.assign($('handL').style, { left: Math.max(6, L.x - 140) + 'px', top, bottom: 'auto' });
+    Object.assign($('handR').style, { left: Math.min(r.x + r.w - 146, R.x) + 'px', top, bottom: 'auto' });
   }
   const pw = $('powerWrap');
   if (charging && !player.over && !ended) {
