@@ -33,6 +33,9 @@
   #btnMode { width: 100%; font-family: inherit; font-size: 18px; font-weight: 900; padding: 6px 0; border-radius: 8px; border: none; cursor: pointer; background: #ff6a5a; color: #fff; }
   #btnMode.help { background: #2fbf7a; }
   #modeSub { font-size: 11px; color: #ccd; margin-top: 4px; }
+  #stockA, #stockH { font-size: 12px; font-weight: 800; margin-top: 4px; }
+  #stockA { color: #ffcf4a; } #stockH { color: #8affc1; }
+  #stockA small { display: block; font-size: 10px; color: #ffe9a8; font-weight: 600; }
   #auto { position: fixed; pointer-events: none; transform: translate(-50%, -100%); font-size: 18px; font-weight: 900; color: #ffd36a; text-shadow: 0 2px 4px #000; opacity: 0; white-space: nowrap; }
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
   #help { left: 12px; bottom: 10px; max-width: 62vw; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
@@ -133,12 +136,12 @@
   <div class="card"><div class="lbl">打ち方</div><div id="shot">ストレート</div></div>
   <div class="card"><div class="lbl">おじゃまを送る相手</div><div id="target">-</div></div>
   <div class="card"><div class="lbl">倍率（2048以上で獲得）</div><div id="buffs"></div></div>
-  <div class="card" id="modeCard"><div class="lbl">おじゃまの使い道（スペース）</div><button id="btnMode">攻撃</button><div id="modeSub">相手に送る</div></div>
+  <div class="card" id="modeCard"><div class="lbl">おじゃまの使い道（Eで切替）</div><button id="btnMode">攻撃</button><div id="modeSub">相手に送る</div><div id="stockA"></div><div id="stockH"></div></div>
   <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
 </div>
 <div id="me" class="hud"><img id="meIcon" src=""><div><b id="meName">あなた</b><br><span id="meTeam"></span></div></div>
 <div id="tools"><button id="btnManual">？ 説明書</button><button id="btnBgm">♪ BGM オン</button><button id="btnSe">🔊 効果音 オン</button></div>
-<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> ストレートに戻す　<b>スペース</b> 攻撃／援護</div>
+<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> ストレートに戻す　<b>スペース</b> 攻撃を今すぐ落とす　<b>E</b> 攻撃／援護</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="tilt" class="hud"></div>
@@ -154,7 +157,8 @@
     <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約0.25秒でマックス）。ためなくても奥まで届く</td></tr>
     <tr><td>A ／ S ／ D</td><td>左カーブ／ジャンプ／右カーブ。同じキーをもう一度でストレートに戻る</td></tr>
     <tr><td>右クリック</td><td>ストレートに戻す</td></tr>
-    <tr><td>スペース</td><td>おじゃまの使い道を切り替え（攻撃：相手に送る／援護：味方に向かっているおじゃまを消す）</td></tr>
+    <tr><td>E</td><td>おじゃまの使い道を切り替え（攻撃／援護）</td></tr>
+    <tr><td>スペース</td><td>攻撃ストックを今すぐ相手に落とす（押さずに撃つと、発射と同時に自動で送られる）</td></tr>
     <tr><td>放置</td><td>5秒撃たないと自動で発射</td></tr>
 </table>
   <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になります。合体したサイコロは近くの同じ数字へ飛んでいき、続けて合体すると「連鎖」。連鎖するほど音が上がり、スコアも2連鎖で×2、3連鎖で×3…と増えます。撃つ前のサイコロにも当たり判定があります。</p>
@@ -162,6 +166,7 @@
   <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまを、決まった相手に送ります（半分の確率で1個、残りは2〜4個に分けて）。</p>
   <p id="ruleText"></p>
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまを送るときに自分宛てのおじゃまがあれば、先に打ち消します（相殺）。</p>
+  <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、スペースで好きなタイミングに相手へ即落下させるか、次に撃ったときに自動で送られます（その場合は相手が撃つか10秒で落ちる）。援護に切り替えている間のおじゃまは援護ストックになり、味方におじゃまが向かってきたら自動で1個ずつ消します。援護ストックは使うまで残ります。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
   <h3>スコアの効果</h3><p>5000点ごとに、相手に黒い✕の「消えないサイコロ」。10000・20000・40000…点で、相手の床の奥側が15秒持ち上がって坂になります。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個</p>
@@ -682,7 +687,7 @@ class Field {
     this.tilt = 0; this.makeFloor();
     this.buildStatic();
     Object.assign(this, { dice: [], incoming: [], over: false, score: 0, maxValue: 0, sent: 0, lastFire: -9, time: 0,
-      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, combo: 0, comboQuiet: 0, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
+      shotIdx: 0, worst: 0, extended: false, buffs: {}, aimX: 0, pending: null, ghost: null, turn: { active: false, n: 0, quiet: 0 }, thinkT: 1 + Math.random(), nextBlock: BLOCK_SCORE, nextTilt: TILT_FIRST, tiltT: 0, tilt: 0, aloneT: -1, duelT: -1, rainT: 0, rainAcc: 0, combo: 0, comboQuiet: 0, attackStock: [], helpStock: [], helpCd: 0, helpMode: false, queue: [{ kind: 'num', value: 2 }, randomSpec()] });
     if (this.hud) { this.hud.out.style.display = 'none'; }
   }
   extend() {
@@ -791,7 +796,7 @@ class Field {
     }
     if (!fromGarbage && val >= GARBAGE_MIN) {
       // 合体で消えたサイコロの数字の合計（＝できた数字）を、ランダムに分けて送る（例：1024 → 512×2、512+256+256 など）
-      const sentList = [], cancelList = [], helpList = [];
+      const sentList = [], cancelList = [], helpList = [], stockList = [];
       let to = null;
       for (const gv of splitGarbage(val)) {
         // 相殺：自分に向かっているおじゃまがあれば、送る代わりに一番大きいものを1個消す
@@ -800,14 +805,17 @@ class Field {
           const big = canCancel.reduce((a, b) => (b.value > a.value ? b : a));
           this.incoming.splice(this.incoming.indexOf(big), 1);
           cancelList.push(big.value);
-        } else if (this.helpMode && helpMate(this, gv)) {
-          helpList.push(gv); // 援護：味方に向かっているおじゃまを消す
+        } else if (this.isPlayer && this.helpMode && mateOf(this)) {
+          this.helpStock.push(gv); helpList.push(gv);     // 援護ストック（使うまで残る）
+        } else if (this.isPlayer) {
+          this.attackStock.push(gv); stockList.push(gv);  // 攻撃ストック（スペースで即落下／撃つと自動で送る）
         } else {
           this.sent++; sentList.push(gv);
           to = sendGarbage(this, gv) || to;
         }
       }
-      if (this.isPlayer && helpList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `援護！ 味方のおじゃまを${helpList.length}個消した`, '#8affc1', 24);
+      if (this.isPlayer && helpList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `援護ストック +${fmtList(helpList)}`, '#8affc1', 24);
+      if (this.isPlayer && stockList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `攻撃ストック +${fmtList(stockList)}`, '#ffcf4a', 24);
       if (this.isPlayer && cancelList.length) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺（${fmtList(cancelList)}）`, '#7fd8ff', 22);
       if (this.isPlayer && to && sentList.length) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${fmtList(sentList)} → ${to.name}`, '#ffcf4a', 24), 150);
     }
@@ -837,6 +845,7 @@ class Field {
   // ---- 発射 ----
   fire(x, power, shotId) {
     if (this.over || !this.ghost) return false;
+    if (this.isPlayer) this.sendStock(false); // 撃つと攻撃ストックは自動で送られる
     const spec = this.queue[0], gp = this.ghost.body.translation(), gy = this.ghost.y;
     x = gp.x;
     this.removeGhost();
@@ -868,6 +877,27 @@ class Field {
     let k2 = 0;
     for (const g of this.incoming) if (g.t === null) g.t = 0.35 + (k2++) * 0.3;
     return true;
+  }
+
+  // 攻撃ストックを送る。now＝true（スペース）なら相手のフィールドにすぐ落ちる
+  sendStock(now) {
+    if (!this.attackStock.length) return;
+    const list = this.attackStock; this.attackStock = [];
+    let to = null;
+    for (const v of list) { this.sent++; to = sendGarbage(this, v, false, now) || to; }
+    if (to) popText(this, { x: 0, y: 2.4, z: LAUNCH_Z - 4 }, `おじゃま ${fmtList(list)} → ${to.name}${now ? '（即落下！）' : ''}`, '#ffcf4a', now ? 30 : 24);
+    if (now) Sound.thud();
+  }
+  // 援護ストック：味方に向かっているおじゃまがあれば、1個ずつ消しに行く
+  useHelpStock() {
+    const mate = mateOf(this);
+    if (!mate) { this.attackStock.push(...this.helpStock); this.helpStock = []; return; } // 味方が脱落したら攻撃に回す
+    this.helpCd = (this.helpCd || 0) - STEP;
+    if (!this.helpStock.length || this.helpCd > 0) return;
+    if (helpMate(this)) {
+      this.helpStock.shift(); this.helpCd = 0.3;
+      popText(this, { x: 0, y: 2.4, z: LAUNCH_Z - 4 }, `援護！ ${mate.name}のおじゃまを消した`, '#8affc1', 24);
+    }
   }
 
   // ---- 発射待ちのサイコロ（撃つ前から当たり判定あり） ----
@@ -979,7 +1009,11 @@ class Field {
   }
 
   // ---- おじゃま ----
-  receive(v, block = false) { this.incoming.push({ t: null, born: this.time, value: v, block }); } // 撃つか、10秒たつと降ってくる
+  receive(v, block = false, now = false) {
+    // now：相手がスペースで落としたおじゃまは、撃つのを待たずにすぐ降ってくる
+    const k = this.incoming.filter(g => g.t !== null).length;
+    this.incoming.push({ t: now ? 0.3 + k * 0.25 : null, born: this.time, value: v, block });
+  } // 撃つか、10秒たつと降ってくる
   dropGarbage(g) {
     const spec = g.block ? { kind: 'block' } : { kind: 'num', value: g.value };
     const s = specSize(spec);
@@ -1017,6 +1051,7 @@ class Field {
     this.updateGhost();
     // 5秒撃たないと自動で発射（自分だけ）
     if (this.isPlayer) {
+      this.useHelpStock();
       this.idleT = this.ghost ? (this.idleT || 0) + STEP : 0;
       if (this.idleT >= AUTO_FIRE) { const pw = currentPower(); charging = false; this.fire(this.aimX, pw, SHOTS[this.shotIdx].id); }
     }
@@ -1292,20 +1327,21 @@ function tiltTarget(from) {
   if (!t || t.over || t.team === from.team) { const es = enemiesOf(from); t = es[0] || null; }
   return t;
 }
-function sendGarbage(from, v, block = false) {
+function sendGarbage(from, v, block = false, now = false) {
   let t = fields[from.target];
   if (!t || t.over || t.team === from.team) {
     const es = enemiesOf(from);
     if (!es.length) return null;
     t = es[0]; from.target = t.i;
   }
-  net.send({ t: 'garbage', from: from.i, to: t.i, v, block });
+  net.send({ t: 'garbage', from: from.i, to: t.i, v, block, now });
   return t;
 }
 // 自分（またはCPU）のフィールドが脱落した
 // 援護：味方に向かっているおじゃま（消えないもの以外）を1個消す。消せたらtrue
-function helpMate(from, v) {
-  const mate = fields.find(x => x.team === from.team && x !== from && !x.over);
+function mateOf(f) { return fields.find(x => x.team === f.team && x !== f && !x.over) || null; }
+function helpMate(from) {
+  const mate = mateOf(from);
   if (!mate) return false;
   const can = mate.incoming.filter(g => !g.block);
   if (!can.length) return false;
@@ -1384,7 +1420,7 @@ function onMessage(m) {
     case 'lobby': lobby = m; renderLobby(); break;
     case 'start': startGame(m); break;
     case 'snap': { const f = fields[m.seat]; if (f && !f.local) f.applySnap(m); break; }
-    case 'garbage': { const f = fields[m.to]; if (f && f.local && !f.over) f.receive(m.v, m.block); break; }
+    case 'garbage': { const f = fields[m.to]; if (f && f.local && !f.over) { f.receive(m.v, m.block, m.now); if (m.now && f.isPlayer) popText(f, { x: 0, y: 2.5, z: 0 }, `${fields[m.from].name}のおじゃまが落ちてくる！`, '#ff8a7a', 26); } break; }
     case 'help': {
       const f = fields[m.to];
       if (!f || !f.local || f.over) break;
@@ -1473,7 +1509,8 @@ addEventListener('mouseup', e => {
   player.fire(player.aimX, power, SHOTS[player.shotIdx].id);
 });
 addEventListener('keydown', e => {
-  if (e.code === 'Space') { e.preventDefault(); toggleHelp(); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (player && !player.over && !ended) player.sendStock(true); return; }
+  if (e.key === 'e' || e.key === 'E') { toggleHelp(); return; }
   const id = SHOT_KEYS[e.key.toLowerCase()];
   if (id && player && !player.over && !ended) {
     const idx = SHOTS.findIndex(x => x.id === id);
@@ -1516,7 +1553,9 @@ function updateMainHud(power) {
   const mate = fields.find(x => x.team === player.team && x !== player && !x.over);
   const bm = $('btnMode'), help = player.helpMode && !!mate;
   bm.textContent = help ? '援護' : '攻撃'; bm.classList.toggle('help', help);
-  $('modeSub').textContent = player.helpMode && !mate ? '味方がいないので攻撃' : help ? '味方のおじゃまを消す（無ければ攻撃）' : '相手に送る';
+  $('modeSub').textContent = player.helpMode && !mate ? '味方がいないので攻撃' : help ? '作ったおじゃまを援護ストックへ' : '作ったおじゃまを攻撃ストックへ';
+  $('stockA').innerHTML = player.attackStock.length ? `攻撃ストック ${fmtList(player.attackStock)}<small>スペースで今すぐ落とす／撃つと自動で送る</small>` : '';
+  $('stockH').textContent = player.helpStock.length ? `援護ストック ${fmtList(player.helpStock)}（味方に来たら自動で消す）` : '';
   const au = $('auto');
   if (player.ghost && player.idleT > 2 && !player.over && !ended) {
     const g = player.ghost.body.translation(), v = new THREE.Vector3(player.ox + g.x, 2.2, LAUNCH_Z).project(player.camera), r = rects[player.i];
