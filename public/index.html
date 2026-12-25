@@ -29,6 +29,11 @@
   .buff span { font-size: 11px; color: #ccd; font-weight: 600; }
   .buffT { font-size: 13px; font-weight: 800; color: #fff; margin-top: 2px; }
   .buffN { font-size: 13px; color: #778; }
+  #modeCard { pointer-events: auto; }
+  #btnMode { width: 100%; font-family: inherit; font-size: 18px; font-weight: 900; padding: 6px 0; border-radius: 8px; border: none; cursor: pointer; background: #ff6a5a; color: #fff; }
+  #btnMode.help { background: #2fbf7a; }
+  #modeSub { font-size: 11px; color: #ccd; margin-top: 4px; }
+  #auto { position: fixed; pointer-events: none; transform: translate(-50%, -100%); font-size: 18px; font-weight: 900; color: #ffd36a; text-shadow: 0 2px 4px #000; opacity: 0; white-space: nowrap; }
   #target { font-size: 15px; font-weight: 800; color: #ff7a6a; }
   #help { left: 12px; bottom: 10px; max-width: 62vw; font-size: 12px; color: #aab; line-height: 1.6; background: rgba(20,22,28,.7); padding: 6px 10px; border-radius: 8px; }
   #help b { color: #fff; }
@@ -128,14 +133,16 @@
   <div class="card"><div class="lbl">打ち方</div><div id="shot">ストレート</div></div>
   <div class="card"><div class="lbl">おじゃまを送る相手</div><div id="target">-</div></div>
   <div class="card"><div class="lbl">倍率（2048以上で獲得）</div><div id="buffs"></div></div>
+  <div class="card" id="modeCard"><div class="lbl">おじゃまの使い道（スペース）</div><button id="btnMode">攻撃</button><div id="modeSub">相手に送る</div></div>
   <div class="card"><div class="lbl">送ったおじゃま</div><div id="sent" style="font-size:22px;font-weight:800">0</div></div>
 </div>
 <div id="me" class="hud"><img id="meIcon" src=""><div><b id="meName">あなた</b><br><span id="meTeam"></span></div></div>
 <div id="tools"><button id="btnManual">？ 説明書</button><button id="btnBgm">♪ BGM オン</button><button id="btnSe">🔊 効果音 オン</button></div>
-<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> 打ち方を順に切替</div>
+<div id="help" class="hud"><b>マウス</b> 狙う　<b>左クリック</b> 発射（長押しで強く）　<b>A</b> 左カーブ　<b>S</b> ジャンプ　<b>D</b> 右カーブ（もう一度でストレート）　<b>右クリック</b> ストレートに戻す　<b>スペース</b> 攻撃／援護</div>
 <div id="incoming" class="hud"></div>
 <div id="danger" class="hud"></div>
 <div id="tilt" class="hud"></div>
+<div id="auto"></div>
 <div id="powerWrap"><div id="power"></div></div>
 <div id="mainOut" class="hud">脱落…<small>味方を応援しよう</small></div>
 <div id="manual"><div class="mbox">
@@ -146,16 +153,18 @@
     <tr><td>マウス</td><td>左右に狙う</td></tr>
     <tr><td>左クリック</td><td>発射。長押しでためると速く強くぶつかる（約0.25秒でマックス）。ためなくても奥まで届く</td></tr>
     <tr><td>A ／ S ／ D</td><td>左カーブ／ジャンプ／右カーブ。同じキーをもう一度でストレートに戻る</td></tr>
-    <tr><td>右クリック</td><td>打ち方を順番に切り替え</td></tr>
+    <tr><td>右クリック</td><td>ストレートに戻す</td></tr>
+    <tr><td>スペース</td><td>おじゃまの使い道を切り替え（攻撃：相手に送る／援護：味方に向かっているおじゃまを消す）</td></tr>
+    <tr><td>放置</td><td>5秒撃たないと自動で発射</td></tr>
 </table>
-  <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になります。合体したサイコロは近くの同じ数字へ飛んでいき、続けて合体すると「連鎖」。連鎖するほど音が上がっていきます。撃つ前のサイコロにも当たり判定があります。</p>
+  <h3>合体と連鎖</h3><p>同じ数字がぶつかると合体して倍になります。合体したサイコロは近くの同じ数字へ飛んでいき、続けて合体すると「連鎖」。連鎖するほど音が上がり、スコアも2連鎖で×2、3連鎖で×3…と増えます。撃つ前のサイコロにも当たり判定があります。</p>
   <h3>脱落</h3><p>手前の赤いエリアでサイコロが3秒止まっていると脱落です。</p></section>
   <section><h3>おじゃま</h3><p>128以上を作ると、合体で消えた2個の数字の合計ぶんのおじゃまを、決まった相手に送ります（半分の確率で1個、残りは2〜4個に分けて）。</p>
   <p id="ruleText"></p>
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまを送るときに自分宛てのおじゃまがあれば、先に打ち消します（相殺）。</p>
-  <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。次の10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
+  <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
   <h3>スコアの効果</h3><p>5000点ごとに、相手に黒い✕の「消えないサイコロ」。10000・20000・40000…点で、相手の床の奥側が15秒持ち上がって坂になります。</p>
-  <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：4096が2個　3分：全員×8（20発）</p>
+  <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個</p>
   <h3>終盤</h3><p>1人になると、ときどき消えないサイコロが降ってきます。1対1になると、巨大な消えないサイコロが真ん中に降ってきて、撃つサイコロもときどき消えないサイコロになります。</p></section>
   </div>
   <div class="players" id="manualPlayers"></div>
@@ -275,11 +284,12 @@ const BLOCK_SIZE = 1.5, BIG_BLOCK_SIZE = 2.3;
 const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数ごとに消えないサイコロが降る
 const DUEL_BIG_EVERY = 15;
 const DUEL_SHOT_BLOCK_RATE = 0.15;
+const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
 // 時間イベント（全員のフィールドで同時に起きる）
 const EVENTS = [
   { at: 60,  name: '2の雨（10秒）', run: f => { f.rainT = 10; } },
-  { at: 120, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096); } },
-  { at: 180, name: '全員 ×8（20発）', run: f => { f.buffs[8] = (f.buffs[8] || 0) + 20; } },
+  { at: 120, name: '全員 ×8（20発）', run: f => { f.buffs[8] = (f.buffs[8] || 0) + 20; } },
+  { at: 180, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096); } },
 ];
 const RAIN_EVERY = 0.3; // 2の雨：この秒数ごとに1個  // 1人同士のとき、撃つサイコロが消えないサイコロになる確率           // 1人同士になったら、この秒数ごとに大きい消えないサイコロが真ん中あたりに降る
 const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : BLOCK_SIZE) : sizeFor(sp.value);
@@ -497,6 +507,11 @@ function charSrc(f, mood) {
   if (!f.member) return iconSVG(f.i);
   const md = mood !== undefined ? mood : f.local ? moodOf(f) : f.over ? '_low' : (f.mood || '');
   return `img/${f.member}${md}.webp`;
+}
+// カーブの道すじ（ガイドラインと実際の動きで共通）：t＝0（発射口）〜1（奥の壁）
+function curveOffset(id, t) {
+  const o = -Math.sin(t * Math.PI * 0.9) * 1.2 + t * t * 2.4;
+  return id === 'curveR' ? o : id === 'curveL' ? -o : 0;
 }
 const rand = (a, b) => a + Math.random() * (b - a);
 function randomSpec() {
@@ -751,7 +766,9 @@ class Field {
     if (val >= 2048) this.highT = 3;
     this.turn.quiet = 0;
     burst(this, p, colorFor(val), 10 + Math.min(20, Math.log2(val) * 2), 4);
-    this.score += val;
+    // 連鎖：続けて合体するほど音が上がり、スコアも連鎖数の倍になる（2連鎖で×2、3連鎖で×3…）
+    this.combo++; this.comboQuiet = 0;
+    this.score += val * this.combo;
     while (this.score >= this.nextTilt) {
       const at = this.nextTilt;
       this.nextTilt *= 2;
@@ -767,16 +784,14 @@ class Field {
       if (to && this.isPlayer) setTimeout(() => popText(this, { x: 0, y: 2, z: LAUNCH_Z - 4 }, `${this.nextBlock - BLOCK_SCORE}点！ 消えないおじゃま → ${to.name}`, '#ff8a7a', 26), 300);
     }
     if (val > this.maxValue) this.maxValue = val;
-    // 連鎖：続けて合体するほど音が上がる
-    this.combo++; this.comboQuiet = 0;
     if (this.isPlayer) {
       popText(this, p, val, '#fff', val >= 128 ? 30 : 22);
       Sound.combo(this.combo, val >= 1024);
-      if (this.combo >= 2) popText(this, { x: p.x, y: p.y + 2.2, z: p.z }, `${this.combo}連鎖！`, this.combo >= 5 ? '#ff7ad9' : '#ffe14a', Math.min(44, 22 + this.combo * 3));
+      if (this.combo >= 2) popText(this, { x: p.x, y: p.y + 2.2, z: p.z }, `${this.combo}連鎖！ スコア×${this.combo}`, this.combo >= 5 ? '#ff7ad9' : '#ffe14a', Math.min(44, 22 + this.combo * 3));
     }
     if (!fromGarbage && val >= GARBAGE_MIN) {
       // 合体で消えたサイコロの数字の合計（＝できた数字）を、ランダムに分けて送る（例：1024 → 512×2、512+256+256 など）
-      const sentList = [], cancelList = [];
+      const sentList = [], cancelList = [], helpList = [];
       let to = null;
       for (const gv of splitGarbage(val)) {
         // 相殺：自分に向かっているおじゃまがあれば、送る代わりに一番大きいものを1個消す
@@ -785,11 +800,14 @@ class Field {
           const big = canCancel.reduce((a, b) => (b.value > a.value ? b : a));
           this.incoming.splice(this.incoming.indexOf(big), 1);
           cancelList.push(big.value);
+        } else if (this.helpMode && helpMate(this, gv)) {
+          helpList.push(gv); // 援護：味方に向かっているおじゃまを消す
         } else {
           this.sent++; sentList.push(gv);
           to = sendGarbage(this, gv) || to;
         }
       }
+      if (this.isPlayer && helpList.length) popText(this, { x: p.x, y: p.y + 1.3, z: p.z }, `援護！ 味方のおじゃまを${helpList.length}個消した`, '#8affc1', 24);
       if (this.isPlayer && cancelList.length) popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, `相殺（${fmtList(cancelList)}）`, '#7fd8ff', 22);
       if (this.isPlayer && to && sentList.length) setTimeout(() => popText(this, { x: p.x, y: p.y + 1, z: p.z }, `おじゃま ${fmtList(sentList)} → ${to.name}`, '#ffcf4a', 24), 150);
     }
@@ -800,6 +818,7 @@ class Field {
     const used = new Set();
     for (const [h1, h2] of pairs) {
       const a = this.h2d.get(h1), b = this.h2d.get(h2);
+      if (a && b) { a.guided = false; b.guided = false; }
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
       if (a.garbage || b.garbage) {
         // 'merge' のときだけ、同じ数字のおじゃま同士は合体できる（消えないおじゃま✕は除く）
@@ -824,8 +843,10 @@ class Field {
     this.lastFire = this.time;
     this.endTurn();
     this.turn = { active: true, n: 0, quiet: 0 };
-    const mult = this.mult();
-    for (const k in this.buffs) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
+    const lock = this.lock || { mult: this.mult(), keys: Object.keys(this.buffs) };
+    const mult = lock.mult;
+    for (const k of lock.keys) if (this.buffs[k]) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
+    this.lock = null;
     this.queue.shift();
     // 1人同士のときは、ときどき撃つサイコロが消えないサイコロになる
     this.queue.push(isDuel() && Math.random() < DUEL_SHOT_BLOCK_RATE ? { kind: 'block' } : randomSpec());
@@ -834,10 +855,14 @@ class Field {
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
     let vel, angvel = { x: -8, y: 0, z: 0 };
     if (shotId === 'lob') { vel = { x: 0, y: 5 + 2 * power, z: -(13.5 + 7 * power) * k }; angvel = { x: -4, y: 0, z: 0 }; }
-    else if (shotId === 'curveR') { vel = { x: -2.2 - 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: -6, z: 0 }; }
-    else if (shotId === 'curveL') { vel = { x: 2.2 + 1.5 * power, y: 0, z: -sp }; angvel = { x: -6, y: 6, z: 0 }; }
+    else if (shotId === 'curveR' || shotId === 'curveL') {
+      const len = LAUNCH_Z - (this.farZ + 0.3);
+      vel = { x: (curveOffset(shotId, 0.01) - curveOffset(shotId, 0)) / 0.01 * sp / len, y: 0, z: -sp };
+      angvel = { x: -6, y: shotId === 'curveR' ? -6 : 6, z: 0 };
+    }
     else vel = { x: 0, y: 0, z: -sp };
-    this.createDie(shotSpec, { x, y: gy, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+    const nd = this.createDie(shotSpec, { x, y: gy, z: LAUNCH_Z }, vel, { angvel, shot: shotId });
+    if (shotId === 'curveR' || shotId === 'curveL') Object.assign(nd, { guided: true, x0: x, len: LAUNCH_Z - (this.farZ + 0.3) });
     if (this.isPlayer) Sound.shot(power);
     // 撃ったら、たまっていたおじゃまが降ってくる
     let k2 = 0;
@@ -850,6 +875,8 @@ class Field {
   updateGhost() {
     const ready = !this.over && this.time - this.lastFire >= FIRE_COOLDOWN;
     if (!ready) { this.removeGhost(); return; }
+    // 発射待ちになった時点の倍率で固定する（あとで取った倍率は次の発射から）
+    if (!this.ghost) this.lock = { mult: this.mult(), keys: Object.keys(this.buffs) };
     const spec = this.shownSpec(0), key = spec.kind + (spec.value || '');
     if (this.ghost && this.ghost.key !== key) this.removeGhost();
     const s = specSize(spec), y = this.ghostY(s);
@@ -895,7 +922,14 @@ class Field {
   shownSpec(idx) {
     const sp = this.queue[idx];
     if (sp.kind !== 'num') return sp;
-    return { kind: 'num', value: sp.value * this.mult(idx + 1) };
+    if (idx === 0 && this.lock && this.ghost) return { kind: 'num', value: sp.value * this.lock.mult };
+    let m = 1;
+    for (const k in this.buffs) {
+      // 発射待ちで固定した倍率は1発ぶん使う予定。あとで取った倍率は次の発射から
+      const used = idx - (this.lock && idx >= 1 && !this.lock.keys.includes(k) ? 1 : 0);
+      if (this.buffs[k] > used) m *= +k;
+    }
+    return { kind: 'num', value: sp.value * m };
   }
   // 1ターン＝1発撃ってから合体が落ち着くまで。その間の2048以上の回数で倍率が決まる
   endTurn() {
@@ -981,12 +1015,26 @@ class Field {
       this.rampCol.setFriction(this.tilt > 0 ? 0.08 : 0.55);
     }
     this.updateGhost();
+    // 5秒撃たないと自動で発射（自分だけ）
+    if (this.isPlayer) {
+      this.idleT = this.ghost ? (this.idleT || 0) + STEP : 0;
+      if (this.idleT >= AUTO_FIRE) { const pw = currentPower(); charging = false; this.fire(this.aimX, pw, SHOTS[this.shotIdx].id); }
+    }
     if (this.pending) { this.pending.t -= STEP; if (this.pending.t <= 0) { const p = this.pending; this.pending = null; this.fire(this.aimX, p.power, p.shot); } }
     for (const d of this.dice) {
       if (!d.alive || !d.shot) continue;
       d.shotT += STEP;
-      if ((d.shot === 'curveR' || d.shot === 'curveL') && d.shotT < 1.1)
-        d.body.applyImpulse({ x: (d.shot === 'curveR' ? 1 : -1) * 7.5 * d.body.mass() * STEP, y: 0, z: 0 }, true);
+      if (d.guided) {
+        // ガイドラインと同じ道すじをなぞる（ほかのサイコロに当たったら、あとは物理まかせ）
+        const q = d.body.translation(), v = d.body.linvel();
+        const t = (LAUNCH_Z - q.z) / d.len;
+        if (t >= 1 || v.z > -1) { d.guided = false; continue; }
+        const lim = HALF_W - d.size / 2;
+        const xd = Math.max(-lim, Math.min(lim, d.x0 + curveOffset(d.shot, Math.max(0, t))));
+        const slope = (curveOffset(d.shot, Math.max(0, t) + 0.01) - curveOffset(d.shot, Math.max(0, t))) / 0.01;
+        const atWall = Math.abs(xd) >= lim - 0.01;
+        d.body.setLinvel({ x: (atWall ? 0 : slope * -v.z / d.len) + (xd - q.x) * 8, y: v.y, z: v.z }, true);
+      }
     }
     // 赤いエリアの中のサイコロは、ぶつかったときに速さが増える分を半分にする
     const before = new Map();
@@ -1255,6 +1303,21 @@ function sendGarbage(from, v, block = false) {
   return t;
 }
 // 自分（またはCPU）のフィールドが脱落した
+// 援護：味方に向かっているおじゃま（消えないもの以外）を1個消す。消せたらtrue
+function helpMate(from, v) {
+  const mate = fields.find(x => x.team === from.team && x !== from && !x.over);
+  if (!mate) return false;
+  const can = mate.incoming.filter(g => !g.block);
+  if (!can.length) return false;
+  const big = can.reduce((a, b) => (b.value > a.value ? b : a));
+  mate.incoming.splice(mate.incoming.indexOf(big), 1); // 見た目の上でもすぐ消す（次の様子で正しい数に戻る）
+  if (!mate.local) net.send({ t: 'help', from: from.i, to: mate.i });
+  return true;
+}
+function toggleHelp() {
+  if (!player || player.over || ended) return;
+  player.helpMode = !player.helpMode;
+}
 function eliminate(f) {
   if (f.over) return;
   markOut(f);
@@ -1322,6 +1385,14 @@ function onMessage(m) {
     case 'start': startGame(m); break;
     case 'snap': { const f = fields[m.seat]; if (f && !f.local) f.applySnap(m); break; }
     case 'garbage': { const f = fields[m.to]; if (f && f.local && !f.over) f.receive(m.v, m.block); break; }
+    case 'help': {
+      const f = fields[m.to];
+      if (!f || !f.local || f.over) break;
+      const can = f.incoming.filter(g => !g.block);
+      if (can.length) { const big = can.reduce((a, b) => (b.value > a.value ? b : a)); f.incoming.splice(f.incoming.indexOf(big), 1); }
+      if (f.isPlayer) popText(f, { x: 0, y: 2.5, z: 0 }, `${fields[m.from].name}がおじゃまを消してくれた！`, '#8affc1', 26);
+      break;
+    }
     case 'tilt': {
       const f = fields[m.to];
       if (!f || f.over) break;
@@ -1368,6 +1439,7 @@ function renderLobby() {
     : '準備ができたら「開始」。空いている席はCPUが入ります';
 }
 $('btnShuffle').onclick = () => net.send({ t: 'shuffle' });
+$('btnMode').onclick = e => { toggleHelp(); e.currentTarget.blur(); };
 $('btnStartGame').onclick = () => { Sound.init(); net.send({ t: 'start' }); };
 $('btnLobby').onclick = () => { $('over').style.display = 'none'; $('lobby').style.display = 'flex'; renderLobby(); };
 
@@ -1391,7 +1463,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
   if (!player || player.over || ended || manualOpen) return;
   if (e.button === 0) { charging = true; chargeStart = performance.now(); }
-  if (e.button === 2) player.shotIdx = (player.shotIdx + 1) % SHOTS.length;
+  if (e.button === 2) player.shotIdx = 0; // 右クリックでストレートに戻る
 });
 addEventListener('mouseup', e => {
   if (e.button !== 0 || !charging) return;
@@ -1401,6 +1473,7 @@ addEventListener('mouseup', e => {
   player.fire(player.aimX, power, SHOTS[player.shotIdx].id);
 });
 addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); toggleHelp(); return; }
   const id = SHOT_KEYS[e.key.toLowerCase()];
   if (id && player && !player.over && !ended) {
     const idx = SHOTS.findIndex(x => x.id === id);
@@ -1421,8 +1494,7 @@ function updateAim() {
     const aimX = player.ghost ? player.ghost.body.translation().x : player.aimX;
     let x = aimX, y = 0.05;
     const z = LAUNCH_Z - t * len;
-    if (id === 'curveR') x = aimX - Math.sin(t * Math.PI * 0.9) * 1.2 + t * t * 2.4;
-    if (id === 'curveL') x = aimX + Math.sin(t * Math.PI * 0.9) * 1.2 - t * t * 2.4;
+    if (id === 'curveR' || id === 'curveL') x = aimX + curveOffset(id, t);
     if (id === 'lob') y = 0.05 + Math.sin(Math.min(1, t * 1.6) * Math.PI) * 1.6;
     pts.push(new THREE.Vector3(Math.max(-HALF_W, Math.min(HALF_W, x)), y, z));
   }
@@ -1441,6 +1513,16 @@ function updateMainHud(power) {
   $('clock').innerHTML = `⏱ ${mm(matchTime)}` + (nx ? `<span>　次：${nx.name} まで ${mm(Math.max(0, nx.at - matchTime))}</span>` : '');
   $('maxv').textContent = '最大 ' + (player.maxValue || '-');
   $('sent').textContent = player.sent;
+  const mate = fields.find(x => x.team === player.team && x !== player && !x.over);
+  const bm = $('btnMode'), help = player.helpMode && !!mate;
+  bm.textContent = help ? '援護' : '攻撃'; bm.classList.toggle('help', help);
+  $('modeSub').textContent = player.helpMode && !mate ? '味方がいないので攻撃' : help ? '味方のおじゃまを消す（無ければ攻撃）' : '相手に送る';
+  const au = $('auto');
+  if (player.ghost && player.idleT > 2 && !player.over && !ended) {
+    const g = player.ghost.body.translation(), v = new THREE.Vector3(player.ox + g.x, 2.2, LAUNCH_Z).project(player.camera), r = rects[player.i];
+    au.style.left = (r.x + (v.x + 1) / 2 * r.w) + 'px'; au.style.top = (r.y + (1 - v.y) / 2 * r.h) + 'px';
+    au.textContent = `自動発射まで ${Math.ceil(AUTO_FIRE - player.idleT)}`; au.style.opacity = 1;
+  } else au.style.opacity = 0;
   $('shot').textContent = SHOTS[player.shotIdx].name;
   $('target').textContent = fields[player.target] && !fields[player.target].over ? fields[player.target].name : '-';
   cssDie($('cur'), player.shownSpec(0)); cssDie($('next'), player.shownSpec(1));

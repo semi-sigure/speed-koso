@@ -113,7 +113,7 @@ wss.on('connection', ws => {
         if (!game || controller(m.seat) !== c.member) return;
         broadcast(m, ws); break;
       }
-      case 'garbage': case 'tilt': { // おじゃま・坂（全員へ。受け持っている人が反映）
+      case 'garbage': case 'tilt': case 'help': { // おじゃま・坂・援護（全員へ。受け持っている人が反映）
         if (!game || !(m.to >= 0 && m.to < 4)) return;
         broadcast(m); break;
       }
