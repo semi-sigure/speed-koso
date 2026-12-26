@@ -239,7 +239,7 @@
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
   <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、次に撃ったときに自動で相手へ送られます。Eで援護に切り替えている間に作ったおじゃまは、その時点で味方に向かっているおじゃまを1個ずつ消します。消すものがない分（あふれた分）は攻撃ストックに回ります。援護用にためておくことはありません。消えないサイコロは、攻撃・援護どちらのときでもスペースで送れます。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
-  <h3>特別玉</h3><p>40発に1回、虹色の「特」の特別玉（16の大きさ）が撃つ順番に入ります。特別玉は数字とは合体せず、特別玉同士がくっつくと2つとも消えて、自分のステージの一番手前にある消えないサイコロを1個消します。</p>
+  <h3>特別玉</h3><p>40発に1回、虹色の「特」の特別玉（16の大きさ）が撃つ順番に入ります。特別玉は数字とは合体せず、特別玉同士がくっつくと2つとも消えて、自分のステージの手前から消えないサイコロを2個消します。特別玉を撃っても倍率の残り回数は減りません。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、黒い✕の「消えないサイコロ」（合体も消去もできない）が手元にストックされます（最大3個）。スペースで1個ずつ相手に送れて、相手のステージのまん中から一番手前（赤いエリアのすぐ外）までのどこかに、すぐ落ちます。3個たまっているときにスペースを押すと、3個まとめて使って、小さい（2の大きさの）消えないサイコロを5個、相手のステージ全体のどこかにランダムでばらまきます。3個たまった状態でさらに40000点に届いたときは、3個を使って自動で小さいのを5個ばらまき、ストックは新しい1個だけになります（3個を超えることはありません）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
   <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。2対2で始まった試合が1対1になったときは、撃つサイコロもときどき（15%）消えないサイコロになります。</p></section>
@@ -378,7 +378,8 @@ const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数
 const DUEL_BIG_EVERY = 15;
 const GARBAGE_SCORE_RATE = 0; // おじゃま同士の合体はスコアなし
 const DUEL_SHOT_BLOCK_RATE = 0.15; // 2対2→1対1のとき、撃つサイコロが消えないサイコロになる確率
-const SPECIAL_EVERY = 40; // この発数ごとに特別玉
+const SPECIAL_EVERY = 40;
+const SPECIAL_CLEAR = 2; // 特別玉同士で消せる消えないサイコロの数 // この発数ごとに特別玉
 const BLOCK_STOCK_MAX = 3;
 const RAIN_BLOCKS = 5; // 3個たまったとき・あふれたときに降らせる小さい消えないサイコロの数 // 消えないサイコロのストック上限
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
@@ -937,12 +938,12 @@ class Field {
     const pa = a.body.translation(), p = { x: (pa.x + b.body.translation().x) / 2, y: pa.y, z: (pa.z + b.body.translation().z) / 2 };
     this.removeDie(a); this.removeDie(b);
     burst(this, p, 0xffd23a, 30, 6);
-    // 一番手前（発射口に近い）消えないサイコロを1個消す
-    const blk = this.dice.filter(d => d.alive && d.kind === 'block').sort((x, y) => y.body.translation().z - x.body.translation().z)[0];
-    if (blk) {
-      const q = blk.body.translation(), qq = { x: q.x, y: q.y, z: q.z };
-      this.removeDie(blk); burst(this, qq, 0x9aa0b0, 24, 6);
-      popText(this, { x: qq.x, y: qq.y + 1.6, z: qq.z }, '特別玉！ 消えないサイコロを1個消した', '#ffd23a', 24);
+    // 手前（発射口に近い）から消えないサイコロを2個消す
+    const blks = this.dice.filter(d => d.alive && d.kind === 'block').sort((x, y) => y.body.translation().z - x.body.translation().z).slice(0, SPECIAL_CLEAR);
+    if (blks.length) {
+      let qq;
+      for (const blk of blks) { const q = blk.body.translation(); qq = { x: q.x, y: q.y, z: q.z }; this.removeDie(blk); burst(this, qq, 0x9aa0b0, 24, 6); }
+      popText(this, { x: qq.x, y: qq.y + 1.6, z: qq.z }, `特別玉！ 消えないサイコロを${blks.length}個消した`, '#ffd23a', 24);
     } else popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, '特別玉！（消えないサイコロなし）', '#ffd23a', 20);
     if (this.isPlayer) Sound.combo(5, true);
   }
@@ -1104,7 +1105,8 @@ class Field {
     this.turn = { active: true, n: 0, quiet: 0 };
     const lock = this.lock || { mult: this.mult(), keys: Object.keys(this.buffs) };
     const mult = lock.mult;
-    for (const k of lock.keys) if (this.buffs[k]) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
+    // 特別玉は倍率を使わない
+    if (spec.kind !== 'special') for (const k of lock.keys) if (this.buffs[k]) { this.buffs[k]--; if (this.buffs[k] <= 0) delete this.buffs[k]; }
     this.lock = null;
     this.queue.shift();
     // 2対2で始まって最後に1対1になったら、撃つサイコロにときどき消えないサイコロが混じる
