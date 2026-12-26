@@ -411,9 +411,10 @@ function numberMaterial(v, garbage) {
     // 数字が面（五角形）からはみ出さないよう、内側の円（半径およそ85）に収まる大きさにする
     const s = String(v);
     g.font = '900 100px Arial Black, Arial, sans-serif';
-    const w100 = g.measureText(s).width, fs = Math.min(150, 100 * 148 / w100);
+    // 文字の四すみが面の内側の円（半径およそ96）に入るぎりぎりの大きさ（数字の高さはフォントの約0.72倍）
+    const a = g.measureText(s).width / 100, fs = Math.min(200, 192 / Math.sqrt(a * a + 0.52));
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineJoin = 'round'; g.lineWidth = Math.max(7, fs * 0.14); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.85)';
+    g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * 0.1); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.8)';
     g.strokeText(s, 128, 134); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 134);
   });
   const hc = !garbage && highColors(v);
@@ -480,8 +481,10 @@ function dodecaGeo(s) {
   const P = base.getAttribute('position'), uv = new Float32Array(P.count * 2);
   const v = i => new THREE.Vector3().fromBufferAttribute(P, i);
   for (let f = 0; f < P.count; f += 9) {
-    const ids = [f, f + 1, f + 2, f + 5, f + 8];
-    const c = new THREE.Vector3(); ids.forEach(i => c.add(v(i))); c.multiplyScalar(1 / 5);
+    // 面の5つの頂点（9個の中から重なりを除く）の平均が面の中心
+    const ids = [];
+    for (let i = f; i < f + 9; i++) if (!ids.some(j => v(j).distanceTo(v(i)) < 1e-5)) ids.push(i);
+    const c = new THREE.Vector3(); ids.forEach(i => c.add(v(i))); c.multiplyScalar(1 / ids.length);
     const n = c.clone().normalize();
     const u = v(f).sub(c).normalize(), w = new THREE.Vector3().crossVectors(n, u);
     const R = v(f).sub(c).length();
