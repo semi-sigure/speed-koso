@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>スピードこそが重要だ</title>
 <meta name="claude:search" content="3Dの物理パズル対戦ゲームの試作。12面体の数字サイコロを撃ち出し、同じ数字をぶつけて合体させる。128以上を作ると相手におじゃまサイコロが降る。CPU3人と2対2で戦い、相手の画面も小さくリアルタイムで見える。SHOT2048や2048に似たシューティングパズル。">
@@ -48,6 +48,38 @@
   #danger { transform: translate(-50%, -100%); font-size: 30px; font-weight: 900; color: #ff4a4a; opacity: 0; white-space: nowrap; text-align: center;
     text-shadow: 0 0 12px rgba(255,40,40,.7), 0 2px 4px #000; line-height: 1.1; }
   #danger small { display: block; font-size: 14px; color: #ffd0d0; }
+  /* ===== スマホ（縦向き） ===== */
+  body.mobile { touch-action: none; }
+  body.mobile #handL, body.mobile #handR, body.mobile #help, body.mobile #me { display: none !important; }
+  body.mobile #top { top: calc(var(--mh) + 2px); transform: translateX(-50%) scale(.7); transform-origin: top center; }
+  body.mobile #title { display: none; }
+  body.mobile #tools { top: calc(var(--mh) + 4px); left: 4px; gap: 3px; flex-direction: column; }
+  body.mobile #tools button { padding: 3px 6px; font-size: 10px; }
+  body.mobile #incoming, body.mobile #tilt { top: calc(var(--mh) + 64px); font-size: 12px; max-width: 94vw; white-space: normal; }
+  body.mobile .mini .mhead { font-size: 10px; }
+  body.mobile .mini .mhead { top: 3px; left: 3px; right: 3px; font-size: 9px; }
+  body.mobile .mini .mchar, body.mobile .mini .minfo { display: none; }
+  body.mobile .mini .mname { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  body.mobile .mini.big .mhead { top: 4px; font-size: 11px; }
+  body.mobile.ingame #tools { display: none; }
+  body.mobile #lobby { overflow-y: auto; align-items: flex-start; padding: 10px 0; touch-action: pan-y; }
+  body.mobile #manual, body.mobile #over { touch-action: pan-y; }
+  #mob { position: fixed; left: 0; right: 0; bottom: 0; display: none; flex-direction: column; gap: 5px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: #161920; border-top: 1px solid #334; z-index: 5; }
+  body.mobile.ingame #mob { display: flex; }
+  body.mobile.ingame.watching #mob { display: none; }
+  #mob .row { display: flex; gap: 6px; align-items: center; }
+  #mob .info { font-size: 12px; color: #ccd; justify-content: space-between; min-height: 40px; }
+  #mob .info .die { width: 34px; height: 34px; font-size: 13px; } #mob .info .die.small { width: 26px; height: 26px; font-size: 10px; }
+  #mob .info b { color: #ffcf4a; }
+  #mob button { flex: 1; font-family: inherit; font-weight: 800; border-radius: 10px; border: 1px solid #445; background: #2a2f3a; color: #dde; padding: 10px 0; font-size: 14px; }
+  #mob .shots button.on { background: #ffcf4a; color: #222; border-color: #ffcf4a; }
+  #mob #mMode { background: #e0504a; color: #fff; border-color: #e0504a; } #mob #mMode.help { background: #2fbf7a; border-color: #2fbf7a; }
+  #mob #mSend.has { background: #5a2a2a; border-color: #ff6a5a; color: #fff; }
+  #mob #mQuit { flex: 0 0 64px; font-size: 12px; }
+  #rotate { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+    background: #111318; color: #fff; font-size: 20px; font-weight: 800; text-align: center; }
+  #rotate small { font-size: 13px; color: #aab; font-weight: 600; }
   #powerWrap { position: fixed; pointer-events: none; width: 14px; height: 90px; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.5);
     border-radius: 8px; overflow: hidden; transform: translate(0, -100%); opacity: 0; transition: opacity .1s; }
   #power { position: absolute; bottom: 0; left: 0; right: 0; height: 0; background: linear-gradient(0deg,#4ad,#fd4,#f54); }
@@ -166,6 +198,12 @@
 <div id="tilt" class="hud"></div>
 <div id="auto"></div>
 <div id="powerWrap"><div id="power"></div></div>
+<div id="mob">
+  <div class="row info"><span style="display:flex;align-items:flex-end;gap:4px"><span id="mCur" class="die"></span><span id="mNext" class="die small"></span></span><span id="mBuff"></span><span id="mStock"></span><span id="mBlock"></span></div>
+  <div class="row shots"><button data-shot="0">ストレート</button><button data-shot="1">左カーブ</button><button data-shot="2">右カーブ</button><button data-shot="3">ジャンプ</button></div>
+  <div class="row"><button id="mMode">攻撃</button><button id="mSend">消えない送る</button><button id="mQuit">やめる</button></div>
+</div>
+<div id="rotate">📱 縦向きにしてください<small>スマホは縦向きで遊べます</small></div>
 <div id="mainOut" class="hud">脱落…<small>味方を応援しよう</small></div>
 <div id="specBar" class="hud"></div>
 <div id="manual"><div class="mbox">
@@ -180,6 +218,7 @@
     <tr><td>スペース</td><td>ストックした消えないサイコロを1個、相手に送る</td></tr>
     <tr><td>E</td><td>おじゃまの使い道を切り替え（攻撃／援護）</td></tr>
     <tr><td>放置</td><td>5秒撃たないと自動で発射</td></tr>
+    <tr><td>スマホ</td><td>縦向きで遊びます。画面に指を置くとため始め、指を左右に動かして狙い、離すと発射。打ち方は下の4つのボタン、攻撃／援護・消えないサイコロを送る・やめるも下のボタン。脱落後や観戦中は上の小さい画面をタップで切り替え</td></tr>
     <tr><td>Esc</td><td>ゲームをやめる（確認あり。やめるとその試合は脱落扱いになり、ロビーに戻る）</td></tr>
   </table>
   <h3>サイコロ</h3><p>撃てるのは2〜64の12面体のサイコロ（小さい数字ほど出やすい）。右上の「いま／つぎ」で次に撃つ数字が分かります。数字が大きいほどサイコロも大きくなります。撃つ前の発射待ちのサイコロにも当たり判定があり、転がってきたサイコロを止めたり、横に押したりできます。</p>
@@ -574,9 +613,22 @@ const rects = [];
 function layout() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
+  const vo = typeof viewOrder !== 'undefined' ? viewOrder : [0, 1, 2, 3];
+  if (typeof MOBILE !== 'undefined' && MOBILE) {
+    // スマホ縦：上に小さい画面3つ、まん中に自分、下に操作パネル
+    $('rotate').style.display = w > h ? 'flex' : 'none';
+    const mh = Math.round(h * 0.18), bottom = MOB_H + (parseFloat(getComputedStyle($('mob')).paddingBottom) || 6) - 6;
+    document.body.style.setProperty('--mh', mh + 'px');
+    for (let k = 1; k <= 3; k++) rects[vo[k]] = { x: Math.round((k - 1) * w / 3), y: 0, w: Math.round(w / 3), h: mh };
+    rects[vo[0]] = { x: 0, y: mh, w, h: h - mh - bottom };
+    for (const id of ['top', 'incoming', 'tilt']) $(id).style.left = (w / 2) + 'px';
+    const r0 = rects[vo[0]];
+    Object.assign($('mainOut').style, { left: 0, top: r0.y + 'px', width: w + 'px', height: r0.h + 'px' });
+    if (typeof fields !== 'undefined') for (const f of fields) f.layoutHud();
+    return;
+  }
   const mainW = Math.round(w * 0.66), miniW = w - mainW, miniH = h / 3;
   // viewOrder[0]＝自分（左の大きい画面）、残り＝右に上から味方→相手
-  const vo = typeof viewOrder !== 'undefined' ? viewOrder : [0, 1, 2, 3];
   rects[vo[0]] = { x: 0, y: 0, w: mainW, h };
   for (let k = 1; k <= 3; k++) rects[vo[k]] = { x: mainW, y: (k - 1) * miniH, w: miniW, h: miniH };
   $('top').style.left = (mainW / 2) + 'px';
@@ -586,12 +638,16 @@ function layout() {
   if (typeof fields !== 'undefined') for (const f of fields) f.layoutHud();
 }
 const $ = id => document.getElementById(id);
+// スマホ（指で操作する端末）。?mobile をつけるとPCでもスマホ表示になる
+const MOBILE = matchMedia('(pointer: coarse)').matches || /[?&]mobile/.test(location.search);
+if (MOBILE) document.body.classList.add('mobile');
+const MOB_H = 150; // 下の操作パネルの高さ
 
 // ====== 演出 ======
 // 消えないサイコロのストック：画面中央から魂が飛んで、手元の欄に灯る
 let soulPending = 0; // 飛んでいる途中の魂（着くまで欄は灯らない）
 function soulFly() {
-  const box = $('blockStock'); if (!box) return;
+  const box = MOBILE ? $('mBlock') : $('blockStock'); if (!box) return;
   soulPending++;
   Sound.soul();
   const r = rects[player ? player.i : 0], b = box.getBoundingClientRect();
@@ -606,7 +662,7 @@ function soulFly() {
   }
   el.animate(kf, { duration: 1100, easing: 'ease-in-out' }).onfinish = () => {
     el.remove(); soulPending = Math.max(0, soulPending - 1);
-    box.parentElement.animate([{ boxShadow: '0 0 0 rgba(255,120,90,0)', borderColor: 'rgba(255,255,255,.12)' }, { boxShadow: '0 0 26px rgba(255,120,90,.9)', borderColor: '#ff8a6a' }, { boxShadow: '0 0 0 rgba(255,120,90,0)', borderColor: 'rgba(255,255,255,.12)' }], { duration: 900 });
+    (MOBILE ? $('mSend') : box.parentElement).animate([{ boxShadow: '0 0 0 rgba(255,120,90,0)', borderColor: 'rgba(255,255,255,.12)' }, { boxShadow: '0 0 26px rgba(255,120,90,.9)', borderColor: '#ff8a6a' }, { boxShadow: '0 0 0 rgba(255,120,90,0)', borderColor: 'rgba(255,255,255,.12)' }], { duration: 900 });
   };
 }
 let particles = [];
@@ -615,7 +671,7 @@ function popText(f, p, text, color = '#fff', size = 22) {
   const r = rects[f.i];
   const v = new THREE.Vector3(p.x + f.ox, p.y, p.z).project(f.camera);
   if (v.z > 1) return;
-  const scale = f.i === 0 ? 1 : 0.65;
+  const scale = (f.i === viewOrder[0] ? 1 : 0.65) * (MOBILE ? 0.75 : 1);
   const el = document.createElement('div'); el.className = 'pop';
   el.style.left = (r.x + (v.x + 1) / 2 * r.w) + 'px'; el.style.top = (r.y + (1 - v.y) / 2 * r.h) + 'px';
   el.style.color = color; el.style.fontSize = Math.round(size * scale) + 'px';
@@ -1509,6 +1565,7 @@ function markOut(f, t) {
   for (const x of fields) if (x.target === f.i) { const es = enemiesOf(x); if (es.length) x.target = es[0].i; }
 }
 function endGame(win) {
+  document.body.classList.remove('ingame');
   winTeam = win;
   const mine = player && win === player.team;
   setTimeout(() => (mine || !player ? Sound.win() : Sound.lose()), 300);
@@ -1548,6 +1605,7 @@ function startGame(m) {
   viewOrder = order;
   for (const f of fields) { f.reset(); f.target = TARGETS[f.i]; if (f.empty) f.over = true; }
   for (const f of fields) if (fields[f.target].empty) { const es = enemiesOf(f); if (es.length) f.target = es[0].i; }
+  document.body.classList.add('ingame');
   ended = false; gameOn = true; charging = false; matchTime = m.time || 0; eventIdx = m.evIdx || 0; winTeam = null; acc = 0;
   // 途中から観戦：もう脱落している人
   if (m.out) m.out.forEach((o, i) => { if (o && fields[i] && !fields[i].empty) { fields[i].over = true; fields[i].outAt = m.outAt ? m.outAt[i] : null; } });
@@ -1646,6 +1704,7 @@ function openQuit() {
 }
 function closeQuit() { quitOpen = false; $('quit').style.display = 'none'; }
 function quitGame() {
+  document.body.classList.remove('ingame');
   closeQuit();
   for (const f of fields) if (f.local && !f.over) eliminate(f); // 自分（と受け持っているCPU）は脱落
   gameOn = false; ended = true; charging = false; spectating = false;
@@ -1670,16 +1729,60 @@ function setMain(i) {
 let charging = false, chargeStart = 0;
 const raycaster = new THREE.Raycaster();
 const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-canvas.addEventListener('mousemove', e => {
-  if (!player) return;
+function aimFrom(cx, cy) {
+  if (!player) return false;
   const r = rects[player.i];
-  if (e.clientX > r.w) return;
-  const m = new THREE.Vector2(e.clientX / r.w * 2 - 1, -(e.clientY / r.h) * 2 + 1);
+  if (cx < r.x || cx > r.x + r.w || cy < r.y || cy > r.y + r.h) return false;
+  const m = new THREE.Vector2((cx - r.x) / r.w * 2 - 1, -((cy - r.y) / r.h) * 2 + 1);
   raycaster.setFromCamera(m, player.camera);
   const hit = new THREE.Vector3();
   const lim = AIM_LIM;
   if (raycaster.ray.intersectPlane(aimPlane, hit)) player.aimX = Math.max(-lim, Math.min(lim, hit.x - player.ox));
-});
+  return true;
+}
+canvas.addEventListener('mousemove', e => { if (!MOBILE) aimFrom(e.clientX, e.clientY); });
+// スマホ：指を置くとため開始、動かして狙い、離すと発射
+let touchId = null;
+const miniAt = (x, y) => viewOrder.slice(1).find(i => { const r = rects[i]; return r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; });
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); Sound.init();
+  const t = e.changedTouches[0];
+  if (canSwitch() && !manualOpen && !quitOpen) { const k = miniAt(t.clientX, t.clientY); if (k !== undefined) setMain(k); return; }
+  if (!player || player.over || ended || manualOpen || quitOpen || touchId !== null) return;
+  if (!aimFrom(t.clientX, t.clientY)) return;
+  touchId = t.identifier; charging = true; chargeStart = performance.now();
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === touchId) aimFrom(t.clientX, Math.max(rects[player.i].y + 1, t.clientY));
+}, { passive: false });
+const touchEnd = cancel => e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier !== touchId) continue;
+    touchId = null;
+    const power = currentPower(); const was = charging; charging = false;
+    if (!cancel && was && player && !player.over && !ended) player.fire(player.aimX, power, SHOTS[player.shotIdx].id);
+  }
+};
+canvas.addEventListener('touchend', touchEnd(false)); canvas.addEventListener('touchcancel', touchEnd(true));
+// スマホの操作パネル
+document.querySelectorAll('#mob .shots button').forEach(b => b.onclick = () => { if (player && !player.over) player.shotIdx = +b.dataset.shot; });
+$('mMode').onclick = () => toggleHelp();
+$('mSend').onclick = () => { if (player && !player.over && !ended) player.sendBlock(); };
+$('mQuit').onclick = () => { if (gameOn && !ended) openQuit(); };
+function updateMob() {
+  if (!MOBILE || !player) return;
+  cssDie($('mCur'), player.shownSpec(0)); cssDie($('mNext'), player.shownSpec(1));
+  document.querySelectorAll('#mob .shots button').forEach(b => b.classList.toggle('on', +b.dataset.shot === player.shotIdx));
+  const bl = Object.keys(player.buffs).sort((a, b) => a - b);
+  $('mBuff').innerHTML = bl.length ? `倍率 <b>×${player.mult()}</b>` : '倍率 なし';
+  $('mStock').innerHTML = player.attackStock.length ? `攻撃 <b>${fmtList(player.attackStock)}</b>` : `<span style="color:#667">攻撃なし</span>`;
+  const n = Math.max(0, player.blockStock - soulPending);
+  $('mBlock').innerHTML = Array.from({ length: BLOCK_STOCK_MAX }, (_, k) => k < n ? '<span style="color:#ff6a5a">■</span>' : '<span style="color:#445">□</span>').join('');
+  const mate = fields.find(x => x.team === player.team && x !== player && !x.over), help = player.helpMode && !!mate;
+  $('mMode').textContent = help ? '援護中' : '攻撃中'; $('mMode').classList.toggle('help', help);
+  $('mSend').textContent = `消えない送る ${n}`; $('mSend').classList.toggle('has', n > 0);
+}
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
   if (canSwitch() && !manualOpen && !quitOpen) { // 右の小さい画面をクリックで大きく表示
@@ -1746,7 +1849,7 @@ function updateMainHud(power) {
   if (watching && main) {
     const mainW = Math.round(innerWidth * 0.66);
     sb.style.left = (mainW / 2) + 'px'; sb.style.display = 'block';
-    sb.innerHTML = `${player ? '脱落中' : '観戦中'}：<span style="color:${main.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${main.name}</span>${main.over ? '（脱落）' : ''}　<small>右の画面をクリック／1〜4キーで切り替え　Escで${player ? 'やめる' : 'ロビーへ'}</small>`;
+    sb.innerHTML = `${player ? '脱落中' : '観戦中'}：<span style="color:${main.team === 0 ? '#7fb0ff' : '#ff8a7a'}">${main.name}</span>${main.over ? '（脱落）' : ''}　<small>${MOBILE ? '上の画面をタップで切り替え' : `右の画面をクリック／1〜4キーで切り替え　Escで${player ? 'やめる' : 'ロビーへ'}`}</small>`;
   } else sb.style.display = 'none';
   if (!player) {
     $('mainOut').style.display = 'none';
@@ -1786,6 +1889,7 @@ function updateMainHud(power) {
   $('shot').textContent = SHOTS[player.shotIdx].name;
   $('target').textContent = fields[player.target] && !fields[player.target].over ? fields[player.target].name : '-';
   cssDie($('cur'), player.shownSpec(0)); cssDie($('next'), player.shownSpec(1));
+  updateMob();
   const bl = Object.keys(player.buffs).sort((a, b) => a - b);
   $('buffs').innerHTML = bl.length ? bl.map(k => `<div class="buff">×${k}<span>残り ${player.buffs[k]}発</span></div>`).join('') + (bl.length > 1 ? `<div class="buffT">合計 ×${player.mult()}</div>` : '') : '<div class="buffN">なし</div>';
   const inc = $('incoming');
@@ -1801,7 +1905,7 @@ function updateMainHud(power) {
     dz.style.opacity = 1; dz.innerHTML = `<small>脱落まで</small>${(DANGER_TIME - player.worst).toFixed(1)} 秒`;
   } else dz.style.opacity = 0;
   $('mainOut').style.display = player.over && !ended ? 'flex' : 'none';
-  if (player.over) { const t = `脱落…<small>${player.outAt != null ? fmtTime(player.outAt) + ' に脱落　' : ''}右の画面をクリックで、ほかの人を大きく見られます</small>`; if ($('mainOut').dataset.t !== t) { $('mainOut').dataset.t = t; $('mainOut').innerHTML = t; } }
+  if (player.over) { const t = `脱落…<small>${player.outAt != null ? fmtTime(player.outAt) + ' に脱落　' : ''}${MOBILE ? '上の画面をタップ' : '右の画面をクリック'}で、ほかの人を大きく見られます</small>`; if ($('mainOut').dataset.t !== t) { $('mainOut').dataset.t = t; $('mainOut').innerHTML = t; } }
   {
     // ステージの上の方（奥側）の左右に置く。下にいくほどステージが広がるので、パネルの下端の高さで壁に合わせる
     const r = rects[player.i], pt = (x, z) => { const v = new THREE.Vector3(player.ox + x, 0, z).project(player.camera); return { x: r.x + (v.x + 1) / 2 * r.w, y: r.y + (1 - v.y) / 2 * r.h }; };
@@ -1840,6 +1944,21 @@ function stepAll() {
   matchTime += STEP;
   for (const f of fields) if (f.local && !f.over && !ended) f.step();
 }
+// スマホ：ステージがちょうど画面に収まるように、映す範囲を拡大・移動する
+const _fitM = new THREE.Matrix4(), _fitV = new THREE.Vector3();
+function fitCamera(f, main) {
+  const c = f.camera; c.updateMatrixWorld();
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const sx of [-1, 1]) for (const y of [0, 1.6]) for (const z of [NEAR_Z + 0.6, f.farZ - 0.4]) {
+    _fitV.set(f.ox + sx * (HALF_W + 0.5), y, z).project(c);
+    x0 = Math.min(x0, _fitV.x); x1 = Math.max(x1, _fitV.x); y0 = Math.min(y0, _fitV.y); y1 = Math.max(y1, _fitV.y);
+  }
+  const top = main ? 0.16 : 0.22; // 上に名前やスコアの表示ぶん空ける
+  const s = Math.min(1.96 / (x1 - x0), (2 - top - 0.04) / (y1 - y0));
+  const tx = -s * (x0 + x1) / 2, ty = ((1 - top) - 1) / 2 - s * (y0 + y1) / 2; // 空いた所のまん中に
+  _fitM.set(s, 0, 0, tx, 0, s, 0, ty, 0, 0, 1, 0, 0, 0, 0, 1);
+  c.projectionMatrix.premultiply(_fitM); c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+}
 function render(dt) {
   if (!fields.length) { renderer.setScissorTest(false); renderer.clear(); return; }
   for (const f of fields) f.sync();
@@ -1858,9 +1977,11 @@ function render(dt) {
   for (const f of fields) {
     const r = rects[f.i];
     f.shake = Math.max(0, f.shake - dt * 1.6);
-    f.camera.aspect = r.w / r.h; f.camera.updateProjectionMatrix();
+    f.camera.aspect = r.w / r.h;
+    f.camera.updateProjectionMatrix();
     f.camera.position.copy(f.camBase).add(new THREE.Vector3((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake, 0));
     f.camera.lookAt(f.camLook);
+    if (MOBILE) fitCamera(f, f.i === viewOrder[0]);
     const vy = innerHeight - r.y - r.h;
     renderer.setViewport(r.x, vy, r.w, r.h); renderer.setScissor(r.x, vy, r.w, r.h);
     renderer.render(scene, f.camera);
@@ -1890,7 +2011,7 @@ requestAnimationFrame(frame);
 window.game = {
   get fields() { return fields; }, get player() { return player; }, get ended() { return ended; }, get gameOn() { return gameOn; },
   get mySeat() { return mySeat; }, get myMember() { return myMember; },
-  stepAll, step: n => { for (let k = 0; k < n; k++) stepAll(); }, closeManual, net, isDuel, randomSpec, eliminate,
+  stepAll, step: n => { for (let k = 0; k < n; k++) stepAll(); }, closeManual, net, isDuel, randomSpec, eliminate, rects, fitCamera,
 };
 </script>
 </body>
