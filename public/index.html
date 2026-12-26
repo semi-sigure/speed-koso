@@ -393,8 +393,8 @@ function pent(g, k) {
   }
   g.closePath();
 }
-function numberMaterial(v, garbage) {
-  const key = v + (garbage ? 'g' : '');
+function numberMaterial(v, garbage, plain = false) {
+  const key = v + (garbage ? 'g' : '') + (plain ? 'p' : '');
   if (matCache.has(key)) return matCache.get(key);
   const tex = faceTexture(key, g => {
     const hc = highColors(v);
@@ -408,6 +408,7 @@ function numberMaterial(v, garbage) {
       for (let k = -256; k < 512; k += 44) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
     }
     if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
+    if (plain) return;
     // 数字が面（五角形）からはみ出さないよう、内側の円（半径およそ85）に収まる大きさにする
     const s = String(v);
     g.font = '900 100px Arial Black, Arial, sans-serif';
@@ -421,7 +422,9 @@ function numberMaterial(v, garbage) {
   const m = new THREE.MeshStandardMaterial(hc
     ? { map: tex, roughness: 0.25, metalness: 0.35, emissive: new THREE.Color(hc[0]), emissiveIntensity: 0.35 }
     : { map: tex, roughness: 0.45, metalness: 0.05 });
-  matCache.set(key, m); return m;
+  matCache.set(key, m);
+  if (!plain) m.userData.plain = numberMaterial(v, garbage, true);
+  return m;
 }
 function blockMaterial() {
   if (matCache.has('block')) return matCache.get('block');
@@ -474,6 +477,9 @@ function labelMaterial(text, garbage) {
   labelCache.set(key, m); return m;
 }
 // 12面体：五角形ごとに面の中心から放射状にUVを貼る
+const NUM_FACES = 6; // 数字を描く面の数（12面中）
+// [数字の面, 無地の面] の材質。数字以外（✕・特）はどちらも同じ
+const faceMats = m => [m, (m.userData && m.userData.plain) || m];
 function dodecaGeo(s) {
   const k = s.toFixed(3);
   if (geoCache.has(k)) return geoCache.get(k);
@@ -494,6 +500,16 @@ function dodecaGeo(s) {
     }
   }
   base.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  // 全部の面に数字があると目がチカチカするので、なるべく離れた6面だけに数字を描く（残りは無地）
+  const nf = P.count / 9, ns = [];
+  for (let f = 0; f < nf; f++) { const c = new THREE.Vector3(); for (let i = 0; i < 9; i++) c.add(v(f * 9 + i)); ns.push(c.normalize()); }
+  const pick = [0];
+  while (pick.length < NUM_FACES) {
+    let best = -1, bestD = 9;
+    for (let f = 0; f < nf; f++) { if (pick.includes(f)) continue; const d = Math.max(...pick.map(q => ns[q].dot(ns[f]))); if (d < bestD) { bestD = d; best = f; } }
+    pick.push(best);
+  }
+  for (let f = 0; f < nf; f++) base.addGroup(f * 9, 9, pick.includes(f) ? 0 : 1);
   geoCache.set(k, base); return base;
 }
 function cssDie(el, spec) {
@@ -885,7 +901,7 @@ class Field {
       .setDensity(opts.shot ? DENSITY_SHOT : DENSITY_REST).setFriction(0.45).setRestitution(0.2)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), d.body);
     this.h2d.set(d.collider.handle, d);
-    d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'special' ? specialMaterial() : d.kind === 'wild' ? wildMaterial() : d.kind === 'block' ? blockMaterial() : numberMaterial(d.value, d.garbage));
+    d.mesh = new THREE.Mesh(dodecaGeo(d.size), faceMats(d.kind === 'special' ? specialMaterial() : d.kind === 'wild' ? wildMaterial() : d.kind === 'block' ? blockMaterial() : numberMaterial(d.value, d.garbage)));
     d.mesh.castShadow = true; d.mesh.receiveShadow = true; this.group.add(d.mesh);
     d.label = new THREE.Sprite(labelMaterial(d.kind === 'special' ? '特' : d.kind === 'wild' ? '★' : d.kind === 'block' ? '✕' : String(d.value), d.garbage));
     const lw = d.size * 1.1; d.label.scale.set(lw, lw / 2, 1); d.label.renderOrder = 10; d.label.visible = false; this.group.add(d.label);
@@ -1157,7 +1173,7 @@ class Field {
         .setGravityScale(0).lockRotations().enabledTranslations(true, false, false).setLinearDamping(4));
       const P = dodecaGeo(s).getAttribute('position');
       this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array)).setDensity(0.15).setFriction(0.2).setRestitution(0), body);
-      const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value));
+      const mesh = new THREE.Mesh(dodecaGeo(s), faceMats(spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value)));
       mesh.castShadow = true;
       const label = new THREE.Sprite(labelMaterial(spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(spec.value), spec.kind === 'block'));
       const lw = s * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10; label.visible = false;
@@ -1505,7 +1521,7 @@ class Field {
       if (!r) {
         const spec = kc === 0 ? { kind: 'num', value } : kc === 1 ? { kind: 'wild' } : kc === 5 ? { kind: 'special' } : { kind: 'block', big: kc === 3, small: kc === 4 };
         const size = specSize(spec), garbage = !!gb;
-        const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(value, garbage));
+        const mesh = new THREE.Mesh(dodecaGeo(size), faceMats(spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(value, garbage)));
         mesh.castShadow = true;
         const label = new THREE.Sprite(labelMaterial(spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(value), garbage));
         const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10; label.visible = false;
@@ -1523,7 +1539,7 @@ class Field {
     if (m.g && !this.rghost) {
       const spec = m.g[1] === 'num' ? { kind: 'num', value: m.g[2] } : { kind: m.g[1] };
       const size = specSize(spec);
-      const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'block' ? blockMaterial() : spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
+      const mesh = new THREE.Mesh(dodecaGeo(size), faceMats(spec.kind === 'block' ? blockMaterial() : spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value)));
       const label = new THREE.Sprite(labelMaterial(spec.kind === 'block' ? '✕' : spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : String(spec.value), spec.kind === 'block'));
       const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10; label.visible = false;
       this.group.add(mesh); this.group.add(label);
