@@ -239,6 +239,7 @@
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
   <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、次に撃ったときに自動で相手へ送られます。Eで援護に切り替えている間に作ったおじゃまは、その時点で味方に向かっているおじゃまを1個ずつ消します。消すものがない分（あふれた分）は攻撃ストックに回ります。援護用にためておくことはありません。消えないサイコロは、攻撃・援護どちらのときでもスペースで送れます。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
+  <h3>特別玉</h3><p>40発に1回、金色の「特」の特別玉（16の大きさ）が撃つ順番に入ります。特別玉は数字とは合体せず、特別玉同士がくっつくと2つとも消えて、自分のステージの一番手前にある消えないサイコロを1個消します。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、黒い✕の「消えないサイコロ」（合体も消去もできない）が手元にストックされます（最大3個）。スペースで1個ずつ相手に送れて、相手のステージのまん中から一番手前（赤いエリアのすぐ外）までのどこかに、すぐ落ちます。3個たまっているときにスペースを押すと、3個まとめて使って、小さい（2の大きさの）消えないサイコロを5個、相手のステージ全体のどこかにランダムでばらまきます。3個たまった状態でさらに40000点に届いたときは、3個を使って自動で小さいのを5個ばらまき、ストックは新しい1個だけになります（3個を超えることはありません）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
   <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。2対2で始まった試合が1対1になったときは、撃つサイコロもときどき（15%）消えないサイコロになります。</p></section>
@@ -362,6 +363,7 @@ const ALONE_BLOCK_EVERY = [12, 20];  // 1人になったら、この間の秒数
 const DUEL_BIG_EVERY = 15;
 const GARBAGE_SCORE_RATE = 0; // おじゃま同士の合体はスコアなし
 const DUEL_SHOT_BLOCK_RATE = 0.15; // 2対2→1対1のとき、撃つサイコロが消えないサイコロになる確率
+const SPECIAL_EVERY = 40; // この発数ごとに特別玉
 const BLOCK_STOCK_MAX = 3;
 const RAIN_BLOCKS = 5; // 3個たまったとき・あふれたときに降らせる小さい消えないサイコロの数 // 消えないサイコロのストック上限
 const AUTO_FIRE = 5; // この秒数撃たないと自動で発射
@@ -372,7 +374,7 @@ const EVENTS = [
   { at: 180, name: '4096が2個降る', run: f => { for (let k = 0; k < 2; k++) f.dropNumber(4096, true); } },
 ];
 const RAIN_EVERY = 0.3; // 2の雨：この秒数ごとに1個
-const specSize = sp => sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : sp.small ? sizeFor(2) : BLOCK_SIZE) : sizeFor(sp.value);
+const specSize = sp => sp.kind === 'special' ? sizeFor(16) : sp.kind === 'wild' ? 1.05 : sp.kind === 'block' ? (sp.big ? BIG_BLOCK_SIZE : sp.small ? sizeFor(2) : BLOCK_SIZE) : sizeFor(sp.value);
 const texCache = new Map(), matCache = new Map(), geoCache = new Map(), labelCache = new Map();
 
 function faceTexture(key, draw) {
@@ -407,10 +409,10 @@ function numberMaterial(v, garbage) {
     }
     pent(g, 0.78); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
     if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
-    const s = String(v), fs = s.length <= 2 ? 84 : s.length === 3 ? 62 : s.length === 4 ? 48 : s.length === 5 ? 38 : 31;
+    const s = String(v), fs = s.length <= 1 ? 130 : s.length === 2 ? 112 : s.length === 3 ? 84 : s.length === 4 ? 64 : s.length === 5 ? 52 : 43;
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillText(s, 130, 135);
-    g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 132);
+    g.lineJoin = 'round'; g.lineWidth = Math.max(8, fs * 0.16); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.85)';
+    g.strokeText(s, 128, 136); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 136);
   });
   const hc = !garbage && highColors(v);
   const m = new THREE.MeshStandardMaterial(hc
@@ -427,6 +429,19 @@ function blockMaterial() {
   });
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.7 });
   matCache.set('block', m); return m;
+}
+// 特別玉：金色に光る「特」。特別玉同士がくっつくと消えて、自分の一番手前の消えないサイコロを1個消す
+function specialMaterial() {
+  if (matCache.has('special')) return matCache.get('special');
+  const tex = faceTexture('special', g => {
+    const gr = g.createRadialGradient(128, 120, 10, 128, 128, 180); gr.addColorStop(0, '#fff6c8'); gr.addColorStop(0.5, '#ffd23a'); gr.addColorStop(1, '#c78a00');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    pent(g, 0.84); g.strokeStyle = '#fff'; g.lineWidth = 10; g.stroke();
+    g.font = '900 112px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 12; g.strokeStyle = '#7a4a00'; g.strokeText('特', 128, 134); g.fillStyle = '#fff'; g.fillText('特', 128, 134);
+  });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.2, metalness: 0.5, emissive: new THREE.Color('#ffb400'), emissiveIntensity: 0.45 });
+  matCache.set('special', m); return m;
 }
 function wildMaterial() {
   if (matCache.has('wild')) return matCache.get('wild');
@@ -478,6 +493,7 @@ function dodecaGeo(s) {
 function cssDie(el, spec) {
   if (spec.kind === 'block') { el.style.background = '#1b1b20'; el.style.color = '#ff5a4a'; el.textContent = '✕'; return; }
   el.style.color = '';
+  if (spec.kind === 'special') { el.style.background = 'radial-gradient(circle,#fff6c8,#ffd23a 50%,#c78a00)'; el.style.color = '#fff'; el.textContent = '特'; return; }
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   const hc = highColors(spec.value);
   el.style.background = hc ? `linear-gradient(135deg, ${hc[0]}, ${hc[1]})` : colorFor(spec.value); el.textContent = spec.value;
@@ -863,10 +879,10 @@ class Field {
       .setDensity(opts.shot ? DENSITY_SHOT : DENSITY_REST).setFriction(0.45).setRestitution(0.2)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), d.body);
     this.h2d.set(d.collider.handle, d);
-    d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'wild' ? wildMaterial() : d.kind === 'block' ? blockMaterial() : numberMaterial(d.value, d.garbage));
+    d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'special' ? specialMaterial() : d.kind === 'wild' ? wildMaterial() : d.kind === 'block' ? blockMaterial() : numberMaterial(d.value, d.garbage));
     d.mesh.castShadow = true; d.mesh.receiveShadow = true; this.group.add(d.mesh);
-    d.label = new THREE.Sprite(labelMaterial(d.kind === 'wild' ? '★' : d.kind === 'block' ? '✕' : String(d.value), d.garbage));
-    const lw = 0.55 + d.size * 0.55; d.label.scale.set(lw, lw / 2, 1); d.label.renderOrder = 10; this.group.add(d.label);
+    d.label = new THREE.Sprite(labelMaterial(d.kind === 'special' ? '特' : d.kind === 'wild' ? '★' : d.kind === 'block' ? '✕' : String(d.value), d.garbage));
+    const lw = d.size * 1.1; d.label.scale.set(lw, lw / 2, 1); d.label.renderOrder = 10; this.group.add(d.label);
     this.dice.push(d);
     return d;
   }
@@ -875,6 +891,19 @@ class Field {
     if (!d.alive) return;
     d.alive = false; this.h2d.delete(d.collider.handle);
     this.world.removeRigidBody(d.body); this.removeMeshes(d);
+  }
+  specialPair(a, b) {
+    const pa = a.body.translation(), p = { x: (pa.x + b.body.translation().x) / 2, y: pa.y, z: (pa.z + b.body.translation().z) / 2 };
+    this.removeDie(a); this.removeDie(b);
+    burst(this, p, 0xffd23a, 30, 6);
+    // 一番手前（発射口に近い）消えないサイコロを1個消す
+    const blk = this.dice.filter(d => d.alive && d.kind === 'block').sort((x, y) => y.body.translation().z - x.body.translation().z)[0];
+    if (blk) {
+      const q = blk.body.translation(), qq = { x: q.x, y: q.y, z: q.z };
+      this.removeDie(blk); burst(this, qq, 0x9aa0b0, 24, 6);
+      popText(this, { x: qq.x, y: qq.y + 1.6, z: qq.z }, '特別玉！ 消えないサイコロを1個消した', '#ffd23a', 24);
+    } else popText(this, { x: p.x, y: p.y + 1.6, z: p.z }, '特別玉！（消えないサイコロなし）', '#ffd23a', 20);
+    if (this.isPlayer) Sound.combo(5, true);
   }
   mergePair(a, b) {
     const pa = a.body.translation(), pb = b.body.translation(), va = a.body.linvel(), vb = b.body.linvel();
@@ -1008,6 +1037,10 @@ class Field {
       if (a && b) { a.guided = false; b.guided = false; }
       if (!a || !b || !a.alive || !b.alive || used.has(a) || used.has(b)) continue;
       if (a.airLock || b.airLock) continue; // 3分イベントのサイコロは着地するまで合体しない
+      if (a.kind === 'special' || b.kind === 'special') { // 特別玉は特別玉同士だけ
+        if (a.kind === 'special' && b.kind === 'special') { used.add(a); used.add(b); this.specialPair(a, b); }
+        continue;
+      }
       if (a.garbage || b.garbage) {
         // 'merge' のときだけ、同じ数字のおじゃま同士は合体できる（空中でも。消えないおじゃま✕は除く）
         if (GARBAGE_RULE !== 'merge' || !a.garbage || !b.garbage || a.kind !== 'num' || b.kind !== 'num' || a.value !== b.value) continue;
@@ -1034,7 +1067,9 @@ class Field {
     this.lock = null;
     this.queue.shift();
     // 2対2で始まって最後に1対1になったら、撃つサイコロにときどき消えないサイコロが混じる
-    this.queue.push(isDuel() && fields.filter(f => !f.empty).length === 4 && Math.random() < DUEL_SHOT_BLOCK_RATE ? { kind: 'block' } : randomSpec());
+    this.genCount = (this.genCount || 0) + 1;
+    this.queue.push(this.genCount % SPECIAL_EVERY === 0 ? { kind: 'special' } // 40発に1回、特別玉
+      : isDuel() && fields.filter(f => !f.empty).length === 4 && Math.random() < DUEL_SHOT_BLOCK_RATE ? { kind: 'block' } : randomSpec());
     const shotSpec = spec.kind === 'num' ? { kind: 'num', value: spec.value * mult } : spec;
     const k = Math.sqrt(this.L / TUNED_L); // ステージが伸びても奥まで届くように
     const sp = (SPEED_MIN + (SPEED_MAX - SPEED_MIN) * power) * k;
@@ -1116,10 +1151,10 @@ class Field {
         .setGravityScale(0).lockRotations().enabledTranslations(true, false, false).setLinearDamping(4));
       const P = dodecaGeo(s).getAttribute('position');
       this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P.array)).setDensity(0.15).setFriction(0.2).setRestitution(0), body);
-      const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value));
+      const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value));
       mesh.castShadow = true;
-      const label = new THREE.Sprite(labelMaterial(spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(spec.value), spec.kind === 'block'));
-      const lw = 0.55 + s * 0.55; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+      const label = new THREE.Sprite(labelMaterial(spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(spec.value), spec.kind === 'block'));
+      const lw = s * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
       this.group.add(mesh); this.group.add(label);
       this.ghost = { body, mesh, label, key, s, y };
     } else {
@@ -1363,6 +1398,12 @@ class Field {
     if (danger && Math.abs(pos(danger).z - LAUNCH_Z) > 1.0) { go(pos(danger).x, 1, 'straight'); return; }
     // 消えないサイコロ：奥の端に寄せて置く
     if (spec.kind === 'block') { go(Math.random() < 0.5 ? -lim : lim, 0, 'straight'); return; }
+    // 特別玉：場にある特別玉に当てる。なければ端に置いておく
+    if (spec.kind === 'special') {
+      const sp2 = live.find(d => d.kind === 'special');
+      if (sp2) { const q = pos(sp2), r = route(q.x, q.z, sp2); go(r.x, 0, r.shot); } else go(Math.random() < 0.5 ? -lim : lim, 0, 'straight');
+      return;
+    }
     const cands = []; // { sc, x, power, shot }
     const add = (sc, d, offX, power) => { const q = pos(d), r = route(q.x + offX, q.z, d); cands.push({ sc: sc - (r.ok ? 0 : lv >= 4 ? 25 : 12), x: r.x, power, shot: r.shot }); };
     // ①同じ数字に当てて合体
@@ -1432,13 +1473,13 @@ class Field {
     for (const d of this.dice) {
       const q = d.body.translation(), r = d.body.rotation();
       d.mesh.position.set(q.x, q.y, q.z); d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
-      d.label.position.set(q.x, q.y + d.size * 0.55 + 0.15, q.z);
+      d.label.position.set(q.x, q.y, q.z);
       d.mesh.scale.setScalar(d.dangerT > 0 ? 1 + Math.sin(this.time * 18) * 0.04 * Math.min(1, d.dangerT) : 1);
     }
     if (this.ghost) {
       const q = this.ghost.body.translation();
       this.ghost.mesh.position.set(q.x, q.y, q.z);
-      this.ghost.label.position.set(q.x, q.y + this.ghost.s * 0.55 + 0.15, q.z);
+      this.ghost.label.position.set(q.x, q.y, q.z);
     }
     if (this.pivot) this.pivot.rotation.x = this.tilt;
     this.hingeMat.opacity = this.tilt > 0 ? 0.9 : 0.35;
@@ -1456,12 +1497,12 @@ class Field {
       seen.add(uid);
       let r = this.rdice.get(uid);
       if (!r) {
-        const spec = kc === 0 ? { kind: 'num', value } : kc === 1 ? { kind: 'wild' } : { kind: 'block', big: kc === 3, small: kc === 4 };
+        const spec = kc === 0 ? { kind: 'num', value } : kc === 1 ? { kind: 'wild' } : kc === 5 ? { kind: 'special' } : { kind: 'block', big: kc === 3, small: kc === 4 };
         const size = specSize(spec), garbage = !!gb;
-        const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(value, garbage));
+        const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(value, garbage));
         mesh.castShadow = true;
-        const label = new THREE.Sprite(labelMaterial(spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(value), garbage));
-        const lw = 0.55 + size * 0.55; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+        const label = new THREE.Sprite(labelMaterial(spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(value), garbage));
+        const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
         mesh.position.set(x, y, z); mesh.quaternion.set(qx, qy, qz, qw);
         this.group.add(mesh); this.group.add(label);
         r = { mesh, label, size, tp: new THREE.Vector3(x, y, z), tq: new THREE.Quaternion(qx, qy, qz, qw), dangerT: 0 };
@@ -1476,9 +1517,9 @@ class Field {
     if (m.g && !this.rghost) {
       const spec = m.g[1] === 'num' ? { kind: 'num', value: m.g[2] } : { kind: m.g[1] };
       const size = specSize(spec);
-      const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'block' ? blockMaterial() : spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
-      const label = new THREE.Sprite(labelMaterial(spec.kind === 'block' ? '✕' : spec.kind === 'wild' ? '★' : String(spec.value), spec.kind === 'block'));
-      const lw = 0.55 + size * 0.55; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+      const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'block' ? blockMaterial() : spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
+      const label = new THREE.Sprite(labelMaterial(spec.kind === 'block' ? '✕' : spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : String(spec.value), spec.kind === 'block'));
+      const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
       this.group.add(mesh); this.group.add(label);
       this.rghost = { key: gk, mesh, label, size, x: m.g[0] };
     }
@@ -1488,13 +1529,13 @@ class Field {
     this.time += 1 / 60;
     for (const r of this.rdice.values()) {
       r.mesh.position.lerp(r.tp, 0.35); r.mesh.quaternion.slerp(r.tq, 0.35);
-      r.label.position.set(r.mesh.position.x, r.mesh.position.y + r.size * 0.55 + 0.15, r.mesh.position.z);
+      r.label.position.set(r.mesh.position.x, r.mesh.position.y, r.mesh.position.z);
       r.mesh.scale.setScalar(r.dangerT > 0 ? 1 + Math.sin(this.time * 18) * 0.04 * Math.min(1, r.dangerT) : 1);
     }
     if (this.rghost) {
       const g = this.rghost, gy = Field.prototype.ghostY(g.size);
       g.mesh.position.x += (g.x - g.mesh.position.x) * 0.4; g.mesh.position.y = gy; g.mesh.position.z = LAUNCH_Z;
-      g.label.position.set(g.mesh.position.x, gy + g.size * 0.55 + 0.15, LAUNCH_Z);
+      g.label.position.set(g.mesh.position.x, gy, LAUNCH_Z);
     }
     if (this.pivot) this.pivot.rotation.x = this.tilt;
     this.hingeMat.opacity = this.tilt > 0 ? 0.9 : 0.35;
@@ -1508,7 +1549,7 @@ class Field {
       mu: this.mult(), tt: Math.ceil(this.tiltT), mood: moodOf(this), inc: this.incoming.map(g => (g.block ? -1 : g.value)),
       d: this.dice.filter(d => d.alive).map(d => {
         const p = d.body.translation(), q = d.body.rotation();
-        return [d.uid, d.kind === 'block' ? (d.big ? 3 : d.small ? 4 : 2) : d.kind === 'wild' ? 1 : 0, d.value, d.garbage ? 1 : 0, r(p.x), r(p.y), r(p.z), rq(q.x), rq(q.y), rq(q.z), rq(q.w), r(d.dangerT)];
+        return [d.uid, d.kind === 'block' ? (d.big ? 3 : d.small ? 4 : 2) : d.kind === 'wild' ? 1 : d.kind === 'special' ? 5 : 0, d.value, d.garbage ? 1 : 0, r(p.x), r(p.y), r(p.z), rq(q.x), rq(q.y), rq(q.z), rq(q.w), r(d.dangerT)];
       }),
       g: this.ghost ? (() => { const sp = this.shownSpec(0); return [r(this.ghost.body.translation().x), sp.kind, sp.value || 0]; })() : null };
   }
