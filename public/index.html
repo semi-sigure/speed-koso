@@ -407,12 +407,11 @@ function numberMaterial(v, garbage) {
       g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 14;
       for (let k = -256; k < 512; k += 44) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
     }
-    pent(g, 0.78); g.fillStyle = 'rgba(255,255,255,0.13)'; g.fill();
     if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
-    const s = String(v), fs = s.length <= 1 ? 130 : s.length === 2 ? 112 : s.length === 3 ? 84 : s.length === 4 ? 64 : s.length === 5 ? 52 : 43;
+    const s = String(v), fs = s.length <= 1 ? 190 : s.length === 2 ? 140 : s.length === 3 ? 94 : s.length === 4 ? 66 : s.length === 5 ? 52 : 44; // 面いっぱいに
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineJoin = 'round'; g.lineWidth = Math.max(8, fs * 0.16); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.85)';
-    g.strokeText(s, 128, 136); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 136);
+    g.strokeText(s, 128, 140); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 140);
   });
   const hc = !garbage && highColors(v);
   const m = new THREE.MeshStandardMaterial(hc
@@ -882,7 +881,7 @@ class Field {
     d.mesh = new THREE.Mesh(dodecaGeo(d.size), d.kind === 'special' ? specialMaterial() : d.kind === 'wild' ? wildMaterial() : d.kind === 'block' ? blockMaterial() : numberMaterial(d.value, d.garbage));
     d.mesh.castShadow = true; d.mesh.receiveShadow = true; this.group.add(d.mesh);
     d.label = new THREE.Sprite(labelMaterial(d.kind === 'special' ? '特' : d.kind === 'wild' ? '★' : d.kind === 'block' ? '✕' : String(d.value), d.garbage));
-    const lw = d.size * 1.1; d.label.scale.set(lw, lw / 2, 1); d.label.renderOrder = 10; this.group.add(d.label);
+    const lw = d.size * 1.1; d.label.scale.set(lw, lw / 2, 1); d.label.renderOrder = 10; d.label.visible = false; this.group.add(d.label);
     this.dice.push(d);
     return d;
   }
@@ -1154,7 +1153,7 @@ class Field {
       const mesh = new THREE.Mesh(dodecaGeo(s), spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(spec.value));
       mesh.castShadow = true;
       const label = new THREE.Sprite(labelMaterial(spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(spec.value), spec.kind === 'block'));
-      const lw = s * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+      const lw = s * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10; label.visible = false;
       this.group.add(mesh); this.group.add(label);
       this.ghost = { body, mesh, label, key, s, y };
     } else {
@@ -1502,7 +1501,7 @@ class Field {
         const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : spec.kind === 'block' ? blockMaterial() : numberMaterial(value, garbage));
         mesh.castShadow = true;
         const label = new THREE.Sprite(labelMaterial(spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : spec.kind === 'block' ? '✕' : String(value), garbage));
-        const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+        const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10; label.visible = false;
         mesh.position.set(x, y, z); mesh.quaternion.set(qx, qy, qz, qw);
         this.group.add(mesh); this.group.add(label);
         r = { mesh, label, size, tp: new THREE.Vector3(x, y, z), tq: new THREE.Quaternion(qx, qy, qz, qw), dangerT: 0 };
@@ -1519,7 +1518,7 @@ class Field {
       const size = specSize(spec);
       const mesh = new THREE.Mesh(dodecaGeo(size), spec.kind === 'block' ? blockMaterial() : spec.kind === 'special' ? specialMaterial() : spec.kind === 'wild' ? wildMaterial() : numberMaterial(spec.value));
       const label = new THREE.Sprite(labelMaterial(spec.kind === 'block' ? '✕' : spec.kind === 'special' ? '特' : spec.kind === 'wild' ? '★' : String(spec.value), spec.kind === 'block'));
-      const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10;
+      const lw = size * 1.1; label.scale.set(lw, lw / 2, 1); label.renderOrder = 10; label.visible = false;
       this.group.add(mesh); this.group.add(label);
       this.rghost = { key: gk, mesh, label, size, x: m.g[0] };
     }
