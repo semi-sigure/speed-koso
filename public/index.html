@@ -415,8 +415,10 @@ function numberMaterial(v, garbage, plain = false) {
     const hc = highColors(v), col = colorFor(v);
     if (garbage) {
       // おじゃま：つや消しの灰色＋しま模様＋赤いふち。数字は数字の色で（同じ数字同士は合体できるので）
-      g.fillStyle = '#34363e'; g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 16;
+      // 地の色は数字の色を暗くしたもの（数字ごとに色が違うので、同じ数字を探しやすい）
+      const base = new THREE.Color(hc ? hc[0] : col).multiplyScalar(0.42);
+      g.fillStyle = '#' + base.getHexString(); g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 16;
       for (let k = -256; k < 512; k += 48) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
       pent(g, 0.93); g.strokeStyle = '#ff4a3a'; g.lineWidth = 16; g.stroke();
     } else {
@@ -431,7 +433,7 @@ function numberMaterial(v, garbage, plain = false) {
     const a = g.measureText(s).width / 100, fs = Math.min(200, (garbage ? 176 : 192) / Math.sqrt(a * a + 0.52));
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * (garbage ? 0.16 : 0.1)); g.strokeStyle = garbage ? '#0c0c10' : 'rgba(0,0,0,0.8)';
-    g.strokeText(s, 128, 134); g.fillStyle = garbage ? (hc ? hc[0] : col) : '#fff'; g.fillText(s, 128, 134);
+    g.strokeText(s, 128, 134); g.fillStyle = garbage ? '#' + new THREE.Color(hc ? hc[0] : col).lerp(new THREE.Color('#ffffff'), 0.35).getHexString() : '#fff'; g.fillText(s, 128, 134);
   });
   const hc = !garbage && highColors(v);
   const m = garbage
@@ -445,10 +447,14 @@ function numberMaterial(v, garbage, plain = false) {
 function blockMaterial() {
   if (matCache.has('block')) return matCache.get('block');
   const tex = faceTexture('block', g => {
-    g.fillStyle = '#16161a'; g.fillRect(0, 0, 256, 256);
-    pent(g, 0.95); g.strokeStyle = '#3a3a44'; g.lineWidth = 8; g.stroke();
+    // 明るい銀色。面のふちに太い溝を入れて、重い金属のかたまりに見せる
+    const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, '#f2f4f8'); gr.addColorStop(1, '#a9afbb');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    pent(g, 0.93); g.strokeStyle = '#4a4f5a'; g.lineWidth = 14; g.stroke();
+    pent(g, 0.62); g.strokeStyle = 'rgba(80,86,98,0.5)'; g.lineWidth = 6; g.stroke();
   });
-  const m = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.2, metalness: 0.85, clearcoat: 1, clearcoatRoughness: 0.1, envMap: diceEnv(), envMapIntensity: 1.2 });
+  const m = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.22, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.08, envMap: diceEnv(), envMapIntensity: 1.6,
+    emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.12 });
   matCache.set('block', m); return m;
 }
 // 特別玉：虹色の「特」。特別玉同士がくっつくと消えて、自分の一番手前の消えないサイコロを1個消す
@@ -526,7 +532,7 @@ function dodecaGeo(s) {
   geoCache.set(k, base); return base;
 }
 function cssDie(el, spec) {
-  if (spec.kind === 'block') { el.style.background = 'linear-gradient(135deg,#3a3a44,#111114)'; el.style.color = '#fff'; el.textContent = ''; return; }
+  if (spec.kind === 'block') { el.style.background = 'linear-gradient(135deg,#f2f4f8,#8f96a3)'; el.style.color = '#fff'; el.textContent = ''; return; }
   el.style.color = '';
   if (spec.kind === 'special') { el.style.background = 'linear-gradient(135deg,#ff3b3b,#ff9a2e,#ffe83a,#3ee86a,#33c8ff,#6a5cff,#ff4fd8)'; el.style.color = '#fff'; el.textContent = ''; return; }
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
