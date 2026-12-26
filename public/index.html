@@ -239,7 +239,7 @@
   <p>届いたおじゃまは、自分が撃つか10秒たつと降ってきます。大きい数字ほど奥に落ちます。おじゃまは数字の色を暗くした、しま模様のサイコロです。</p>
   <h3>攻撃と援護</h3><p>作ったおじゃまは一度手元にためます。攻撃ストックは、次に撃ったときに自動で相手へ送られます。Eで援護に切り替えている間に作ったおじゃまは、その時点で味方に向かっているおじゃまを1個ずつ消します。消すものがない分（あふれた分）は攻撃ストックに回ります。援護用にためておくことはありません。消えないサイコロは、攻撃・援護どちらのときでもスペースで送れます。</p>
   <h3>倍率</h3><p>1発撃ってから合体が落ち着くまでに2048以上を1回作ると×2、2回で×4、3回以上で×8。取ったときに手元で待っているサイコロには効かず、その次の発射から10発の数字に倍率がかかります。倍率は掛け算で重なります。</p>
-  <h3>特別玉</h3><p>40発に1回、金色の「特」の特別玉（16の大きさ）が撃つ順番に入ります。特別玉は数字とは合体せず、特別玉同士がくっつくと2つとも消えて、自分のステージの一番手前にある消えないサイコロを1個消します。</p>
+  <h3>特別玉</h3><p>40発に1回、虹色の「特」の特別玉（16の大きさ）が撃つ順番に入ります。特別玉は数字とは合体せず、特別玉同士がくっつくと2つとも消えて、自分のステージの一番手前にある消えないサイコロを1個消します。</p>
   <h3>スコアの効果</h3><p>40000点ごとに、黒い✕の「消えないサイコロ」（合体も消去もできない）が手元にストックされます（最大3個）。スペースで1個ずつ相手に送れて、相手のステージのまん中から一番手前（赤いエリアのすぐ外）までのどこかに、すぐ落ちます。3個たまっているときにスペースを押すと、3個まとめて使って、小さい（2の大きさの）消えないサイコロを5個、相手のステージ全体のどこかにランダムでばらまきます。3個たまった状態でさらに40000点に届いたときは、3個を使って自動で小さいのを5個ばらまき、ストックは新しい1個だけになります（3個を超えることはありません）。80000・160000・320000…点で、相手の床の奥側が15秒持ち上がって坂になり、奥のサイコロがすべり降りてきます。</p>
   <h3>時間イベント</h3><p>1分：2の雨（10秒）　2分：全員×8（20発）　3分：4096が2個（落ちている途中は合体せず、着地してから合体）</p>
   <h3>終盤</h3><p>味方が脱落して1人になると、ときどき消えないサイコロが降ってきます。脱落で1対1になると、15秒ごとに巨大な消えないサイコロが真ん中に降ってきます（最初から1人のチームには起きません）。2対2で始まった試合が1対1になったときは、撃つサイコロもときどき（15%）消えないサイコロになります。</p></section>
@@ -408,10 +408,13 @@ function numberMaterial(v, garbage) {
       for (let k = -256; k < 512; k += 44) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
     }
     if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
-    const s = String(v), fs = s.length <= 1 ? 190 : s.length === 2 ? 140 : s.length === 3 ? 94 : s.length === 4 ? 66 : s.length === 5 ? 52 : 44; // 面いっぱいに
+    // 数字が面（五角形）からはみ出さないよう、内側の円（半径およそ85）に収まる大きさにする
+    const s = String(v);
+    g.font = '900 100px Arial Black, Arial, sans-serif';
+    const w100 = g.measureText(s).width, fs = Math.min(150, 100 * 148 / w100);
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineJoin = 'round'; g.lineWidth = Math.max(8, fs * 0.16); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.85)';
-    g.strokeText(s, 128, 140); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 140);
+    g.lineJoin = 'round'; g.lineWidth = Math.max(7, fs * 0.14); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.85)';
+    g.strokeText(s, 128, 134); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 134);
   });
   const hc = !garbage && highColors(v);
   const m = new THREE.MeshStandardMaterial(hc
@@ -429,17 +432,18 @@ function blockMaterial() {
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.7 });
   matCache.set('block', m); return m;
 }
-// 特別玉：金色に光る「特」。特別玉同士がくっつくと消えて、自分の一番手前の消えないサイコロを1個消す
+// 特別玉：虹色の「特」。特別玉同士がくっつくと消えて、自分の一番手前の消えないサイコロを1個消す
 function specialMaterial() {
   if (matCache.has('special')) return matCache.get('special');
   const tex = faceTexture('special', g => {
-    const gr = g.createRadialGradient(128, 120, 10, 128, 128, 180); gr.addColorStop(0, '#fff6c8'); gr.addColorStop(0.5, '#ffd23a'); gr.addColorStop(1, '#c78a00');
+    const gr = g.createLinearGradient(0, 0, 256, 256);
+    ['#ff3b3b', '#ff9a2e', '#ffe83a', '#3ee86a', '#33c8ff', '#6a5cff', '#ff4fd8'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
     pent(g, 0.84); g.strokeStyle = '#fff'; g.lineWidth = 10; g.stroke();
     g.font = '900 112px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 12; g.strokeStyle = '#7a4a00'; g.strokeText('特', 128, 134); g.fillStyle = '#fff'; g.fillText('特', 128, 134);
+    g.lineWidth = 14; g.strokeStyle = '#2a1050'; g.strokeText('特', 128, 134); g.fillStyle = '#fff'; g.fillText('特', 128, 134);
   });
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.2, metalness: 0.5, emissive: new THREE.Color('#ffb400'), emissiveIntensity: 0.45 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.2, metalness: 0.5, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.08 });
   matCache.set('special', m); return m;
 }
 function wildMaterial() {
@@ -492,7 +496,7 @@ function dodecaGeo(s) {
 function cssDie(el, spec) {
   if (spec.kind === 'block') { el.style.background = '#1b1b20'; el.style.color = '#ff5a4a'; el.textContent = '✕'; return; }
   el.style.color = '';
-  if (spec.kind === 'special') { el.style.background = 'radial-gradient(circle,#fff6c8,#ffd23a 50%,#c78a00)'; el.style.color = '#fff'; el.textContent = '特'; return; }
+  if (spec.kind === 'special') { el.style.background = 'linear-gradient(135deg,#ff3b3b,#ff9a2e,#ffe83a,#3ee86a,#33c8ff,#6a5cff,#ff4fd8)'; el.style.color = '#fff'; el.textContent = '特'; return; }
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   const hc = highColors(spec.value);
   el.style.background = hc ? `linear-gradient(135deg, ${hc[0]}, ${hc[1]})` : colorFor(spec.value); el.textContent = spec.value;
