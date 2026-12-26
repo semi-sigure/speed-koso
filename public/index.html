@@ -343,6 +343,21 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x14161c);
 scene.fog = new THREE.Fog(0x14161c, 24, 44);
 scene.add(new THREE.HemisphereLight(0xdde6ff, 0x30303a, 0.9));
+// サイコロに映りこむ景色（光沢用）。上が明るく、いくつか白い照明パネルがある部屋をその場で作る
+let _env = null;
+function diceEnv() {
+  if (_env) return _env;
+  const es = new THREE.Scene();
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: {},
+    vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 p; void main(){ float t = p.y*0.5+0.5; vec3 c = mix(vec3(0.05,0.05,0.08), vec3(0.55,0.62,0.85), smoothstep(0.2,1.0,t)); gl_FragColor = vec4(c,1.0); }' }));
+  es.add(sky);
+  const panel = (x, y, z, w, h, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); };
+  panel(0, 12, 6, 9, 3, 1.5); panel(-10, 8, -6, 4, 6, 0.9); panel(11, 6, -4, 3, 6, 0.8); panel(0, 4, 14, 7, 2, 0.6);
+  const pm = new THREE.PMREMGenerator(renderer);
+  _env = pm.fromScene(es, 0.02).texture; pm.dispose();
+  return _env;
+}
 
 // ====== サイコロの見た目 ======
 const COLORS = ['#888', '#5b9bd5', '#43b38a', '#8bc34a', '#f2b632', '#f2803a', '#e8524a', '#d63e8f',
@@ -397,31 +412,32 @@ function numberMaterial(v, garbage, plain = false) {
   const key = v + (garbage ? 'g' : '') + (plain ? 'p' : '');
   if (matCache.has(key)) return matCache.get(key);
   const tex = faceTexture(key, g => {
-    const hc = highColors(v);
-    if (hc) { const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, hc[0]); gr.addColorStop(1, hc[1]); g.fillStyle = gr; }
-    else g.fillStyle = colorFor(v);
-    g.fillRect(0, 0, 256, 256);
+    const hc = highColors(v), col = colorFor(v);
     if (garbage) {
-      // おじゃま：数字の色を暗くして、斜めのしま模様
-      g.fillStyle = 'rgba(10,10,16,0.55)'; g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 14;
-      for (let k = -256; k < 512; k += 44) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
+      // おじゃま：つや消しの灰色＋しま模様＋赤いふち。数字は数字の色で（同じ数字同士は合体できるので）
+      g.fillStyle = '#34363e'; g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 16;
+      for (let k = -256; k < 512; k += 48) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); }
+      pent(g, 0.93); g.strokeStyle = '#ff4a3a'; g.lineWidth = 16; g.stroke();
+    } else {
+      if (hc) { const gr = g.createLinearGradient(0, 0, 256, 256); gr.addColorStop(0, hc[0]); gr.addColorStop(1, hc[1]); g.fillStyle = gr; }
+      else g.fillStyle = col;
+      g.fillRect(0, 0, 256, 256);
     }
-    if (garbage) { pent(g, 0.9); g.strokeStyle = '#ff5a4a'; g.lineWidth = 12; g.stroke(); }
     if (plain) return;
-    // 数字が面（五角形）からはみ出さないよう、内側の円（半径およそ85）に収まる大きさにする
+    // 文字の四すみが面の内側の円（半径およそ96）に入るぎりぎりの大きさ（数字の高さはフォントの約0.72倍）
     const s = String(v);
     g.font = '900 100px Arial Black, Arial, sans-serif';
-    // 文字の四すみが面の内側の円（半径およそ96）に入るぎりぎりの大きさ（数字の高さはフォントの約0.72倍）
-    const a = g.measureText(s).width / 100, fs = Math.min(200, 192 / Math.sqrt(a * a + 0.52));
+    const a = g.measureText(s).width / 100, fs = Math.min(200, (garbage ? 176 : 192) / Math.sqrt(a * a + 0.52));
     g.font = `900 ${fs}px Arial Black, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * 0.1); g.strokeStyle = garbage ? '#3a0804' : 'rgba(0,0,0,0.8)';
-    g.strokeText(s, 128, 134); g.fillStyle = garbage ? '#ffb0a8' : '#fff'; g.fillText(s, 128, 134);
+    g.lineJoin = 'round'; g.lineWidth = Math.max(6, fs * (garbage ? 0.16 : 0.1)); g.strokeStyle = garbage ? '#0c0c10' : 'rgba(0,0,0,0.8)';
+    g.strokeText(s, 128, 134); g.fillStyle = garbage ? (hc ? hc[0] : col) : '#fff'; g.fillText(s, 128, 134);
   });
   const hc = !garbage && highColors(v);
-  const m = new THREE.MeshStandardMaterial(hc
-    ? { map: tex, roughness: 0.25, metalness: 0.35, emissive: new THREE.Color(hc[0]), emissiveIntensity: 0.35 }
-    : { map: tex, roughness: 0.45, metalness: 0.05 });
+  const m = garbage
+    ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0 })
+    : new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.3, metalness: hc ? 0.3 : 0.05, clearcoat: 1, clearcoatRoughness: 0.12,
+        envMap: diceEnv(), envMapIntensity: 0.8, ...(hc ? { emissive: new THREE.Color(hc[0]), emissiveIntensity: 0.25 } : {}) });
   matCache.set(key, m);
   if (!plain) m.userData.plain = numberMaterial(v, garbage, true);
   return m;
@@ -429,11 +445,10 @@ function numberMaterial(v, garbage, plain = false) {
 function blockMaterial() {
   if (matCache.has('block')) return matCache.get('block');
   const tex = faceTexture('block', g => {
-    g.fillStyle = '#1b1b20'; g.fillRect(0, 0, 256, 256);
-    pent(g, 0.82); g.strokeStyle = '#ff5a4a'; g.lineWidth = 10; g.stroke();
-    g.font = '900 110px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ff5a4a'; g.fillText('✕', 128, 136);
+    g.fillStyle = '#16161a'; g.fillRect(0, 0, 256, 256);
+    pent(g, 0.95); g.strokeStyle = '#3a3a44'; g.lineWidth = 8; g.stroke();
   });
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.7 });
+  const m = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.2, metalness: 0.85, clearcoat: 1, clearcoatRoughness: 0.1, envMap: diceEnv(), envMapIntensity: 1.2 });
   matCache.set('block', m); return m;
 }
 // 特別玉：虹色の「特」。特別玉同士がくっつくと消えて、自分の一番手前の消えないサイコロを1個消す
@@ -443,11 +458,9 @@ function specialMaterial() {
     const gr = g.createLinearGradient(0, 0, 256, 256);
     ['#ff3b3b', '#ff9a2e', '#ffe83a', '#3ee86a', '#33c8ff', '#6a5cff', '#ff4fd8'].forEach((c, i, a) => gr.addColorStop(i / (a.length - 1), c));
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    pent(g, 0.84); g.strokeStyle = '#fff'; g.lineWidth = 10; g.stroke();
-    g.font = '900 112px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 14; g.strokeStyle = '#2a1050'; g.strokeText('特', 128, 134); g.fillStyle = '#fff'; g.fillText('特', 128, 134);
   });
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.2, metalness: 0.5, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.08 });
+  const m = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.12, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.6,
+    envMap: diceEnv(), envMapIntensity: 1.3, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.06 });
   matCache.set('special', m); return m;
 }
 function wildMaterial() {
@@ -513,9 +526,9 @@ function dodecaGeo(s) {
   geoCache.set(k, base); return base;
 }
 function cssDie(el, spec) {
-  if (spec.kind === 'block') { el.style.background = '#1b1b20'; el.style.color = '#ff5a4a'; el.textContent = '✕'; return; }
+  if (spec.kind === 'block') { el.style.background = 'linear-gradient(135deg,#3a3a44,#111114)'; el.style.color = '#fff'; el.textContent = ''; return; }
   el.style.color = '';
-  if (spec.kind === 'special') { el.style.background = 'linear-gradient(135deg,#ff3b3b,#ff9a2e,#ffe83a,#3ee86a,#33c8ff,#6a5cff,#ff4fd8)'; el.style.color = '#fff'; el.textContent = '特'; return; }
+  if (spec.kind === 'special') { el.style.background = 'linear-gradient(135deg,#ff3b3b,#ff9a2e,#ffe83a,#3ee86a,#33c8ff,#6a5cff,#ff4fd8)'; el.style.color = '#fff'; el.textContent = ''; return; }
   if (spec.kind === 'wild') { el.style.background = 'linear-gradient(135deg,#ff4d4d,#fff04d,#4dd2ff,#ff5dd8)'; el.textContent = '★'; return; }
   const hc = highColors(spec.value);
   el.style.background = hc ? `linear-gradient(135deg, ${hc[0]}, ${hc[1]})` : colorFor(spec.value); el.textContent = spec.value;
